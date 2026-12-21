@@ -223,11 +223,11 @@ def main():
     except OSError:
         # Port taken. If it's another Command Centre window, share its server; otherwise say so plainly.
         if not already_running():
-            webview.create_window("Command Centre", html=PORT_TAKEN, width=640, height=320)
+            webview.create_window("Camp Uno", html=PORT_TAKEN, width=640, height=320)
             webview.start()
             return
     webview.create_window(
-        "Command Centre",
+        "Camp Uno",
         f"http://127.0.0.1:{PORT}/",
         width=1440,
         height=900,
