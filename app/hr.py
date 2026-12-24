@@ -25,7 +25,8 @@ one_at_a_time = threading.Lock()   # a double click can't save the same thing tw
 
 
 class Refused(Exception):
-    """Something the page should show as it is."""
+    """Something the page should show as it is. `where` is the step in Frappe that refused, for the log."""
+    where = ""
 
 
 def frappe_post(path, body, timeout=30):
@@ -39,13 +40,25 @@ def frappe_post(path, body, timeout=30):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
-        raise Refused(reason(e)) from e
+        refused = Refused(reason(e, body := e.read()))
+        refused.where = where(body)
+        raise refused from e
 
 
-def reason(error):
+def where(body):
+    """The last steps Frappe took before refusing, from its error report: "file:line function > ..."."""
+    try:
+        trace = "".join(json.loads(json.loads(body)["exc"]))
+    except (ValueError, TypeError, KeyError):
+        return ""
+    steps = re.findall(r'File "(?:.*/)?([^"/]+)", line (\d+), in (\w+)', trace)
+    return " > ".join(f"{f}:{n} {fn}" for f, n, fn in steps[-6:])
+
+
+def reason(error, body):
     """Frappe's own explanation, as plain text."""
     try:
-        body = json.loads(error.read())
+        body = json.loads(body)
         texts = [json.loads(m).get("message", "") for m in json.loads(body.get("_server_messages") or "[]")]
         text = " ".join(t for t in texts if t) or body.get("exception") or ""
     except (ValueError, TypeError, AttributeError, OSError):
@@ -150,12 +163,12 @@ def decide_leave(name, action, modified):
             raise Refused(f"That request is already {doc.get('workflow_state') or doc.get('status')}")
         if doc.get("modified") != modified:
             raise Refused("That request was changed in Frappe since you opened this. Check it again.")
-        problem = "Frappe didn't save it"
+        problem, at = "Frappe didn't save it", ""
         try:
             frappe_post("/api/method/frappe.model.workflow.apply_workflow",
                         {"doc": json.dumps({"doctype": "Leave Application", "name": doc["name"]}), "action": action})
         except Refused as e:
-            problem = str(e)
+            problem, at = str(e), e.where
         except OSError:
             problem = "No answer from Frappe"
         what = f"{doc['employee_name']}'s leave, {doc['from_date']} to {doc['to_date']} ({doc['name']})"
@@ -165,7 +178,7 @@ def decide_leave(name, action, modified):
             log(f"Sent {action} for {what}, but couldn't read it back")
             raise Refused("Sent, but couldn't read it back from Frappe. Check there before trying again.") from e
         if after.get("workflow_state") != ACTIONS[action] or after.get("docstatus") != 1:
-            log(f"Couldn't {action.lower()} {what}: {problem}")
+            log(f"Couldn't {action.lower()} {what}: {problem}" + (f" [at {at}]" if at else ""))
             raise Refused(problem)
         log(f"{ACTIONS[action]} {what}")
         return {"saved": [doc["name"]], "problems": {}}
