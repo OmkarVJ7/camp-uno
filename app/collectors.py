@@ -261,6 +261,15 @@ def leave_item(today, leaves):
             "when": f"{len(past)} already past" if past else "Today", "due": "overdue" if past else "today"}
 
 
+def client_items():
+    """The Client Desk's one line for the track (see clientdesk.py). Left out if Helpdesk can't be read."""
+    import clientdesk
+    try:
+        return clientdesk.summary_item(clientdesk.tickets())
+    except Exception:
+        return []
+
+
 def hr_items(today):
     if today.weekday() == 6:   # Sunday
         return []
@@ -612,7 +621,7 @@ def collect():
     today, now = date.today(), datetime.now()
     status = {key: not_connected() for key, _ in SOURCES}
     items, backlog, status["frappe"] = frappe_items(today)
-    items += hr_items(today)
+    items += hr_items(today) + client_items()
     runs = []
     for src in FEEDS_FROM_CLAUDE:
         feed_items, feed_runs, status[src] = read_feed(src, now)
@@ -653,7 +662,7 @@ def refresh_source(data, key):
     new = None
     if key == "frappe":
         new, backlog, status = frappe_items(today)
-        new += hr_items(today)   # the HR office reads the same Frappe site
+        new += hr_items(today) + client_items()   # the HR office and Client Desk read the same Frappe site
         data["BACKLOG"]["counts"] = backlog
     elif key in FEEDS_FROM_CLAUDE:
         new, runs, status = read_feed(key, now)
@@ -664,7 +673,7 @@ def refresh_source(data, key):
     else:
         raise ValueError("unknown connection")
     if new is not None:
-        gone = ("frappe", "hrms") if key == "frappe" else (key,)
+        gone = ("frappe", "hrms", "helpdesk") if key == "frappe" else (key,)
         data["ITEMS"] = sorted([i for i in data["ITEMS"] if i.get("src") not in gone] + new,
                                key=lambda i: (i["priority"], -i["late"]))
     for s in data["META"]["sources"]:

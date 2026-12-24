@@ -6,6 +6,6 @@ body.collapsed nav > * { zoom: 1; }
 .label { transform: translate(-50%, -100%) scale(var(--fs, 1)) !important; transform-origin: 50% 100%; }
 /* Heights inside a resized panel are divided back, so the panel is equally tall at every text size. */
 .pop .body { max-height: calc(340px / var(--fs, 1)) !important; }
-.pop .body:has(.hr-leave, .hr-row) { max-height: calc(470px / var(--fs, 1)) !important; }
+.pop .body:has(.hr-leave, .hr-row, .cd-tabs, .sq) { max-height: calc(470px / var(--fs, 1)) !important; }
 .pop .hr-days { max-height: calc(170px / var(--fs, 1)); grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 dialog .body { max-height: calc(70vh / var(--fs, 1)) !important; }

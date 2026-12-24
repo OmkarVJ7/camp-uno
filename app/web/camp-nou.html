@@ -135,6 +135,23 @@
   .hr-ask .actions { margin-top: 8px; }
   .hr-msg.good { border-color: var(--sm-green-500); }
   .hr-msg.bad { border-color: var(--sm-red-700); }
+  .cd-tabs { display: flex; gap: 4px; background: var(--ui-line); border-radius: 10px; padding: 3px; margin-bottom: 8px; }
+  .cd-tabs button { flex: 1; border: 0; background: none; color: var(--ui-sub); font: 600 12px var(--sm-font-sans); padding: 5px 0; border-radius: 8px; cursor: pointer; }
+  .cd-tabs button.on { background: var(--ui-bg); color: var(--ui-ink); }
+  .cd-t { border-top: 1px solid var(--ui-line); padding: 2px 0 6px; }
+  .cd-t .it { border-top: 0; padding: 5px 0 0; }
+  .cd-s { font-size: 11px; color: var(--ui-sub); }
+  .chip.p1 { background: var(--sm-red-700); color: var(--sm-paper); }
+  .cd-d { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--ui-line); font-size: 12px; }
+  .cd-x, .cd-n { white-space: pre-line; overflow-wrap: anywhere; }
+  .cd-n { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--ui-line); }
+  .cd-d .actions { margin-bottom: 8px; }
+  .pop:has(.cd-tabs) { width: 440px; }
+  .sq { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--ui-line); font-size: 13px; }
+  .sq > div { flex: 1; min-width: 0; }
+  .sq .muted { font-size: 11px; }
+  .sq.soon { opacity: .6; }
+  .sq-n { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: var(--sm-paper); background: linear-gradient(90deg, var(--blau) 50%, var(--grana) 50%); flex: none; }
   .pop button:disabled { opacity: .45; cursor: default; }
   .lk { padding: 8px 0; border-top: 1px solid var(--ui-line); font-size: 13px; }
   .lk .t { display: flex; gap: 8px; align-items: baseline; }
@@ -228,6 +245,7 @@
 <script src="helpers.js"></script>
 <script src="data.js"></script>
 <script src="hr-desk.js"></script>
+<script src="squad.js"></script>
 <script>
   // Isometric grid: x runs down-right, y runs down-left.
   const W = 72, H = 36, OX = 490, OY = 40, GW = 18, GD = 16;
@@ -559,6 +577,15 @@
     // A row of empty benches along the near side, waiting for the squad.
     for (let i = 0; i < 4; i++) s += box(x + 2.4 + i * .42, y + d + .15, .32, .12, 3, i % 2 ? GRANA : BLAU);
     return s;
+  }
+
+  // The agents that are ready, lined up on the training ground in club stripes with their numbers.
+  function players() {
+    const [x, y, w, d] = TRAINING_GROUND;
+    return SQUAD.filter(a => a.live).map((a, i) => {
+      const [cx, cy] = iso(x + w * (.2 + i * .2), y + d * (i % 2 ? .34 : .62));
+      return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) scale(1.35)">${person(i % 2 ? GRANA : BLAU, ["#8D5524", "#C68642", "#E0AC69"][i % 3])}<text y="-8" text-anchor="middle" font-size="5.5" font-weight="700" fill="#FCFFFE" font-family="Inter">${a.n}</text></g>`;
+    }).join("");
   }
 
   // Locker room: a small clubhouse with a Blaugrana roof and a LOCKERS sign over the door.
@@ -1228,10 +1255,10 @@
     adBoards(objects);
     // Drawn after the stand sections it stands on (and everything behind them), so nothing covers it.
     objects.push({ z: SCREEN_X + 3.4 + STANDS.y0 + 1, svg: bigScreen() });
-    objects.push({ z: TRAINING_GROUND[0] + TRAINING_GROUND[1], svg: squadGround() });
+    objects.push({ z: TRAINING_GROUND[0] + TRAINING_GROUND[1], svg: `<g class="clickable ${selected && selected.kind === "squad" ? "sel" : ""}" data-kind="squad">${squadGround()}${players()}</g>` });
     {
-      const [tx, ty] = iso(TRAINING_GROUND[0] + TRAINING_GROUND[2] / 2, TRAINING_GROUND[1] + TRAINING_GROUND[3] / 2, 22);
-      labels += `<div class="label small nonum" style="left:${tx}px;top:${ty}px"><span class="nm">Squad training<span class="sub">kept free for your agents</span></span></div>`;
+      const [tx, ty] = iso(TRAINING_GROUND[0] + TRAINING_GROUND[2] / 2, TRAINING_GROUND[1] + TRAINING_GROUND[3] / 2, 58);
+      labels += `<div class="label small nonum" style="left:${tx}px;top:${ty}px"><span class="nm">Squad training<span class="sub">your agents: ${SQUAD.filter(a => a.live).length} of ${SQUAD.length} ready</span></span></div>`;
     }
     FLOODLIGHTS.forEach(([x, y]) => objects.push({ z: x + y + .5, svg: floodlight(x, y) }));
     // Under the floodlights the pitch glows like a match night: beams from every mast, and a bright
@@ -1381,7 +1408,7 @@
   }
 
   // HR items are done right here, at the HR desk; everything else opens in its own app.
-  const goButton = i => i.src === "hrms" ? `<button class="go" data-goto-hr>Open HR desk →</button>` : `<a class="go" href="${i.url || "#"}" target="_blank">${goLabel(i)} →</a>`;
+  const goButton = i => i.src === "helpdesk" ? `<button class="go" data-goto-desk>Open Client Desk →</button>` : i.src === "hrms" ? `<button class="go" data-goto-hr>Open HR desk →</button>` : `<a class="go" href="${i.url || "#"}" target="_blank">${goLabel(i)} →</a>`;
   function goLabel(i) {
     return { frappe: "Open lead", gmail: "Open draft", slack: "Open in Slack", calendar: "Open event", drive: "Open file", sheet: "Open sheet" }[i.src];
   }
@@ -1403,6 +1430,7 @@
   function renderPop(steps) {
     const pop = document.getElementById("pop");
     hrLeft();
+    if (!squadOpen()) ClientDesk.close();
     if (!selected || selected.kind !== "locker") lockerEditing = null;   // closing the locker drops a half-done edit
     if (!selected) { pop.hidden = true; return; }
     let head, body, color, anchor;
@@ -1434,6 +1462,11 @@
           <button class="btn2" data-act="${s.done ? "undo" : "done"}" data-id="${s.id}">${s.done ? "Undo" : "Mark done ✓"}</button></div>
         ${s.src !== "local" ? `<div class="note">Marks it done here only. ${SOURCES[s.src].from} stays as it is.</div>` : ""}
         ${addBox("Add a follow-up task…", "after:" + s.id)}`;
+    } else if (selected.kind === "squad" || selected.kind === "desk") {   // the agents, and #10's desk
+      const [gx, gy, gw] = TRAINING_GROUND, desk = selected.kind === "desk";
+      color = BLAU; anchor = desk ? [560, 200] : iso(gx + gw / 2, gy, 40);
+      head = `<div><div class="k">${desk ? "Squad · #10" : "Training ground"}</div><h3>${desk ? "Client Desk" : "Your squad"}</h3></div>`;
+      body = desk ? ClientDesk.html() : ClientDesk.squadHtml();
     } else if (selected.kind === "hr") {   // the HR desk, reached from an HR item in any grouping
       color = AREAS.hr.color; anchor = [530, 240];
       head = `<div><div class="k">HR office</div><h3>${AREAS.hr.label}</h3></div>`;
@@ -1479,7 +1512,7 @@
         ? RUNS.map(r => `<div class="line"><span class="${r.ok ? "ok" : "bad"}">${r.ok ? "✓" : "!"}</span><b>${r.name}</b><span class="muted" style="flex:1">${r.note}</span>${r.url ? `<a href="${r.url}" target="_blank" class="muted">Open →</a>` : ""}</div>`).join("")
         : '<div class="muted">No run reports yet. Once the scheduled jobs write their summaries, they show up here.</div>';
     }
-    const list = pop.querySelector(".body"), days = pop.querySelector(".hr-days"), at = hrOpen() ? [list && list.scrollTop, days && days.scrollTop] : [];
+    const list = pop.querySelector(".body"), days = pop.querySelector(".hr-days"), at = hrOpen() || squadOpen() ? [list && list.scrollTop, days && days.scrollTop] : [];
     pop.innerHTML = `<header style="background:${color};--head:${color}">${head}<button class="x" data-close>×</button></header><div class="body">${body}</div>`;
     pop.hidden = false;
     // Ticking a day redraws the pop-up, so put its lists back where they were scrolled to.
@@ -1564,6 +1597,8 @@
   HrDesk.onChange(() => { if (hrOpen()) renderPop(daySteps()); });
   // Leaving the desk after a change gathers fresh data, so the map matches Frappe.
   let hrWasOpen = false;
+  const squadOpen = () => !!selected && (selected.kind === "squad" || selected.kind === "desk");
+  ClientDesk.onChange(() => { if (squadOpen()) renderPop(daySteps()); });
   function hrLeft() {
     if (hrWasOpen && !hrOpen() && HrDesk.close()) window.parent.postMessage({ refresh: true }, "*");
     hrWasOpen = hrOpen();
@@ -1571,6 +1606,9 @@
 
   function act(el) {
     if (lockerAct(el) || HrDesk.act(el)) return true;
+    const cd = ClientDesk.act(el);
+    if (cd === "desk" || el.closest("[data-goto-desk]")) { selected = { kind: "desk" }; render(); return true; }
+    if (cd) return true;
     if (el.closest("[data-goto-hr]")) { selected = { kind: "hr" }; render(); return true; }
     const a = el.closest("[data-act]");
     // Ids are stored escaped (see cleanData) and the browser un-escapes attributes, so escape again to match.

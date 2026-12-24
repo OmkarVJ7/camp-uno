@@ -9,6 +9,7 @@ On opening it also updates itself to the latest approved version on GitHub (see 
 import json
 import threading
 import time
+import urllib.parse
 import urllib.request
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -16,6 +17,7 @@ from pathlib import Path
 
 import webview
 
+import clientdesk
 import collectors
 import hr
 import updater
@@ -121,6 +123,19 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/hr":
             self.send_body(200, json.dumps(hr.desk(), ensure_ascii=False), "application/json")
             return
+        if path in ("/api/desk", "/api/desk/ticket"):
+            # The Client Desk: open Helpdesk tickets, or one in full. Reading only.
+            try:
+                if path == "/api/desk":
+                    result = {"tickets": clientdesk.tickets()}
+                else:
+                    result = clientdesk.ticket(urllib.parse.parse_qs(self.path.partition("?")[2]).get("id", [""])[0])
+                self.send_body(200, json.dumps(result, ensure_ascii=False), "application/json")
+            except ValueError:
+                self.send_body(400, "{}", "application/json")
+            except Exception:   # offline, or Helpdesk refused
+                self.send_body(502, "{}", "application/json")
+            return
         super().do_GET()
 
     def do_POST(self):
@@ -166,6 +181,18 @@ class Handler(SimpleHTTPRequestHandler):
             except (ValueError, TypeError, KeyError, AttributeError, IndexError, OSError):
                 self.send_response(400)
                 self.end_headers()
+            return
+        if self.path == "/api/agent/open":
+            # Brings up an agent's chat in the Claude app; only the app's own page may ask.
+            if self.headers.get("Sec-Fetch-Site") != "same-origin":
+                self.send_error(403)
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                clientdesk.open_chat(body["agent"])
+                self.send_body(200, "{}", "application/json")
+            except (ValueError, TypeError, KeyError, OSError):
+                self.send_body(409, "{}", "application/json")
             return
         if self.path in ("/api/hr/attendance", "/api/hr/skip", "/api/hr/hide", "/api/hr/leave"):
             # The HR desk: the only requests that change anything in Frappe, so only the app's own page may send them.
