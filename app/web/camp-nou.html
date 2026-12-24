@@ -5,6 +5,7 @@
 <title>Camp Nou</title>
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="glass.css">
 <style>
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; }
@@ -114,6 +115,24 @@
   .add { display: flex; gap: 6px; margin-top: 12px; }
   .add input { flex: 1; min-width: 0; border: 1.5px solid var(--ui-line); background: var(--ui-bg); color: var(--ui-ink); border-radius: 8px; padding: 6px 10px; font: 13px var(--sm-font-sans); }
   .add input:focus { outline: 2px solid var(--sm-green-500); border-color: transparent; }
+  .pop h4 { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-sub); margin: 14px 0 6px; }
+  .pop .body:has(.hr-leave, .hr-row) { max-height: 470px; }
+  .pop h4:first-child { margin-top: 2px; }
+  .hr-row { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .hr-row span { flex: 1; }
+  .hr-more { border: 0; background: none; color: inherit; font: 600 12px var(--sm-font-sans); padding: 8px 0 6px; cursor: pointer; }
+  .hr-pick { display: flex; gap: 12px; align-items: center; font-size: 12px; }
+  .hr-days { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2px 6px; max-height: 150px; overflow-y: auto; border: 1px solid var(--ui-line); border-radius: 8px; padding: 6px; margin-bottom: 8px; font-size: 11px; }
+  .hr-days label { display: flex; gap: 4px; align-items: center; white-space: nowrap; cursor: pointer; }
+  .hr-leave { border-top: 1px solid var(--ui-line); padding: 8px 0; font-size: 13px; }
+  .hr-leave .muted { font-size: 12px; }
+  .hr-leave .actions { margin-top: 6px; }
+  .hr-why { font-size: 12px; margin-top: 2px; white-space: pre-line; overflow-wrap: anywhere; }
+  .hr-ask, .hr-msg { position: sticky; top: 0; z-index: 1; border: 1.5px solid var(--ui-edge); border-radius: 10px; background: var(--ui-bg); padding: 10px; font-size: 13px; margin-bottom: 8px; }
+  .hr-ask .actions { margin-top: 8px; }
+  .hr-msg.good { border-color: var(--sm-green-500); }
+  .hr-msg.bad { border-color: var(--sm-red-700); }
+  .pop button:disabled { opacity: .45; cursor: default; }
   .lk { padding: 8px 0; border-top: 1px solid var(--ui-line); font-size: 13px; }
   .lk .t { display: flex; gap: 8px; align-items: baseline; }
   .lk .t b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -197,6 +216,7 @@
 
 <script src="helpers.js"></script>
 <script src="data.js"></script>
+<script src="hr-desk.js"></script>
 <script>
   // Isometric grid: x runs down-right, y runs down-left.
   const W = 72, H = 36, OX = 490, OY = 40, GW = 18, GD = 16;
@@ -1202,7 +1222,7 @@
       ? `<div><div class="k">No data yet</div><div class="t">Nothing is connected yet, so the track is empty.</div><div class="s">Frappe, Slack and the rest get connected next. You can still add your own tasks from any building.</div></div>`
       : c ? `<div style="flex:1;min-width:0"><div class="k">Your move · pass ${cur}</div>
       <div class="t">${c.title}</div><div class="s"><span class="${c.due === "overdue" ? "late" : ""}">${c.when}</span> · ${c.sub}</div></div>
-      ${c.src === "local" ? `<button class="go" data-act="done" data-id="${c.id}">Mark done ✓</button>` : `<a class="go" href="${c.url || "#"}" target="_blank">${goLabel(c)} →</a>`}`
+      ${c.src === "local" ? `<button class="go" data-act="done" data-id="${c.id}">Mark done ✓</button>` : goButton(c)}`
       : `<div><div class="k">All clear</div><div class="t">Every square done. Time for the evening review.</div></div>`;
 
     renderPop(steps);
@@ -1234,6 +1254,8 @@
       : `<h3>Scoreboard not connected</h3><div class="muted">clients-and-revenue.md wasn't found on the H: drive.</div>`;
   }
 
+  // HR items are done right here, at the HR desk; everything else opens in its own app.
+  const goButton = i => i.src === "hrms" ? `<button class="go" data-goto-hr>Open HR desk →</button>` : `<a class="go" href="${i.url || "#"}" target="_blank">${goLabel(i)} →</a>`;
   function goLabel(i) {
     return { frappe: "Open lead", gmail: "Open draft", slack: "Open in Slack", calendar: "Open event", drive: "Open file", sheet: "Open sheet" }[i.src];
   }
@@ -1254,6 +1276,7 @@
   // Detail pop-up for whatever is selected, placed beside it.
   function renderPop(steps) {
     const pop = document.getElementById("pop");
+    hrLeft();
     if (!selected || selected.kind !== "locker") lockerEditing = null;   // closing the locker drops a half-done edit
     if (!selected) { pop.hidden = true; return; }
     let head, body, color, anchor;
@@ -1281,10 +1304,14 @@
       head = `<div><div class="k">Pass ${n} of ${steps.length - 2}</div><h3>${s.title}</h3></div>`;
       body = `<dl class="facts"><dt>What</dt><dd>${s.sub}</dd><dt>When</dt><dd class="${s.due === "overdue" ? "late" : ""}">${s.when}</dd>
         <dt>Area</dt><dd>${AREAS[s.area].label}${s.stage ? " · " + s.stage : ""}</dd><dt>From</dt><dd>${SOURCES[s.src].from}</dd></dl>
-        <div class="actions">${s.src !== "local" ? `<a class="go" href="${s.url || "#"}" target="_blank">${goLabel(s)} →</a>` : ""}
+        <div class="actions">${s.src !== "local" ? goButton(s) : ""}
           <button class="btn2" data-act="${s.done ? "undo" : "done"}" data-id="${s.id}">${s.done ? "Undo" : "Mark done ✓"}</button></div>
         ${s.src !== "local" ? `<div class="note">Marks it done here only. ${SOURCES[s.src].from} stays as it is.</div>` : ""}
         ${addBox("Add a follow-up task…", "after:" + s.id)}`;
+    } else if (selected.kind === "hr") {   // the HR desk, reached from an HR item in any grouping
+      color = AREAS.hr.color; anchor = [530, 240];
+      head = `<div><div class="k">HR office</div><h3>${AREAS.hr.label}</h3></div>`;
+      body = HrDesk.html();
     } else if (selected.kind === "group" || selected.kind === "protest") {
       const g = groupItems(mode).find(g => g.key === selected.key), n = Object.keys(GROUPINGS[mode]).indexOf(selected.key);
       const [x, y, w = 2, d = 2] = BUILDING_SLOTS[n];
@@ -1295,7 +1322,8 @@
         body = `<div class="from">Clear these and the crowd goes home.</div>` + late.map(itemRow).join("");
       } else {
         head = `<div><div class="k">${mode === "area" ? LANDMARKS[STYLES[n]] : { source: "Channel", urgency: "Due" }[mode]}</div><h3>${g.label}</h3></div>`;
-        body = `<div class="from">${g.from || g.items.length + " items"}</div>` + (g.items.length ? g.items.map(itemRow).join("") : '<div class="muted">Nothing here. All clear.</div>') +
+        body = g.key === "hr" ? HrDesk.html() + g.items.filter(i => i.src !== "hrms").map(itemRow).join("") + addBox(`Add a task to ${g.label}…`, "group:" + g.key)
+          : `<div class="from">${g.from || g.items.length + " items"}</div>` + (g.items.length ? g.items.map(itemRow).join("") : '<div class="muted">Nothing here. All clear.</div>') +
           backlogRow(g.key) + addBox(`Add a task to ${g.label}…`, "group:" + g.key);
       }
     } else if (selected.kind === "locker") {
@@ -1325,8 +1353,12 @@
         ? RUNS.map(r => `<div class="line"><span class="${r.ok ? "ok" : "bad"}">${r.ok ? "✓" : "!"}</span><b>${r.name}</b><span class="muted" style="flex:1">${r.note}</span>${r.url ? `<a href="${r.url}" target="_blank" class="muted">Open →</a>` : ""}</div>`).join("")
         : '<div class="muted">No run reports yet. Once the scheduled jobs write their summaries, they show up here.</div>';
     }
-    pop.innerHTML = `<header style="background:${color}">${head}<button class="x" data-close>×</button></header><div class="body">${body}</div>`;
+    const list = pop.querySelector(".body"), days = pop.querySelector(".hr-days"), at = hrOpen() ? [list && list.scrollTop, days && days.scrollTop] : [];
+    pop.innerHTML = `<header style="background:${color};--head:${color}">${head}<button class="x" data-close>×</button></header><div class="body">${body}</div>`;
     pop.hidden = false;
+    // Ticking a day redraws the pop-up, so put its lists back where they were scrolled to.
+    if (at[0]) pop.querySelector(".body").scrollTop = at[0];
+    if (at[1] && pop.querySelector(".hr-days")) pop.querySelector(".hr-days").scrollTop = at[1];
     // Open to the right of the object, or to the left when near the right edge.
     const left = anchor[0] > 700 ? anchor[0] - 370 : anchor[0] + 30;
     const top = Math.max(10, Math.min(anchor[1] - 120, 660 - pop.offsetHeight - 10));
@@ -1399,8 +1431,21 @@
 
   // ---------- Interaction ----------
 
+  // ---------- HR desk ----------
+
+  const hrOpen = () => !!selected && (selected.kind === "hr" || (selected.kind === "group" && selected.key === "hr"));
+  window.somethingOpen = () => !!selected;   // the menu page asks before reloading
+  HrDesk.onChange(() => { if (hrOpen()) renderPop(daySteps()); });
+  // Leaving the desk after a change gathers fresh data, so the map matches Frappe.
+  let hrWasOpen = false;
+  function hrLeft() {
+    if (hrWasOpen && !hrOpen() && HrDesk.close()) window.parent.postMessage({ refresh: true }, "*");
+    hrWasOpen = hrOpen();
+  }
+
   function act(el) {
-    if (lockerAct(el)) return true;
+    if (lockerAct(el) || HrDesk.act(el)) return true;
+    if (el.closest("[data-goto-hr]")) { selected = { kind: "hr" }; render(); return true; }
     const a = el.closest("[data-act]");
     // Ids are stored escaped (see cleanData) and the browser un-escapes attributes, so escape again to match.
     if (a) { setDone(esc(a.dataset.id), a.dataset.act === "done"); render(); return true; }
@@ -1469,13 +1514,13 @@
   const stage = document.getElementById("stage");
 
   function fit() {
-    const st = stage.getBoundingClientRect();
+    const st = mapRoom(stage);
     // The stadium and its landmarks are wider than The Base, so fit a wider area.
     const s = Math.min(st.width / 1180, (st.height - 20) / 660, 1.3) * zoom;
     // Keep the view from drifting off the base entirely.
     const lim = [st.width * (zoom - .4), st.height * (zoom - .4)].map(v => Math.max(60, v / 1.6));
     pan = pan.map((p, i) => Math.max(-lim[i], Math.min(lim[i], p)));
-    document.getElementById("map").style.transform = `translate(-50%, -50%) translate(${pan[0]}px, ${pan[1]}px) scale(${s})`;
+    document.getElementById("map").style.transform = `translate(-50%, -50%) translate(${st.x + pan[0]}px, ${st.y + pan[1]}px) scale(${s})`;
     // Zooming in spreads the passes apart but keeps each disc the same size on screen.
     // (Zooming out doesn't grow them, or they'd start overlapping.)
     // (Set only when it changes: dragging calls fit() on every mouse move.)
@@ -1575,6 +1620,7 @@
   onDaySize(d => { if (d !== daySize) { daySize = d; selected = null; assignTrack(); render(); } });
   assignTrack();
   onScene(setScene);
+  onStyle(fit);
   setScene("day", false); fit();
 </script>
 </body>

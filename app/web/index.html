@@ -5,6 +5,7 @@
 <title>Command Centre</title>
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="glass.css">
 <style>
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; }
@@ -107,7 +108,7 @@
 </head>
 <body>
 <nav>
-  <div class="brand"><img src="springmoney-mark.svg" alt=""><b>Command Centre</b><button class="collapse" id="collapse" title="Collapse menu" aria-label="Collapse menu">«</button></div>
+  <div class="brand"><img src="springmoney-mark.svg" alt=""><b>Camp Uno</b><button class="collapse" id="collapse" title="Collapse menu" aria-label="Collapse menu">«</button></div>
 
   <div class="sec keep">
     <button class="refresh" id="refresh" title="Re-reads Frappe, the scoreboard and the latest Slack and Google updates now. Free: uses no Claude. Slack and Google themselves get new data at their scheduled times (hover a connection to see when)."><span class="ic">↻</span><span class="lbl">Refresh</span></button>
@@ -118,6 +119,11 @@
   <div class="sec">
     <h4>Theme</h4>
     <div class="seg two" id="skin"><button data-s="camp-nou">Camp Nou</button><button data-s="the-base">The Base</button></div>
+  </div>
+
+  <div class="sec">
+    <h4>Style</h4>
+    <div class="seg two" id="style"><button data-st="glass">Glass</button><button data-st="classic">Classic</button></div>
   </div>
 
   <div class="sec">
@@ -153,7 +159,7 @@
     </form>
   </div>
 
-  <div class="foot">Command Centre v0.1 · read-only.<br>Opens links; never sends or edits.</div>
+  <div class="foot">Camp Uno · reads and links only.<br>The HR office can save to Frappe HR, when you confirm.</div>
 </nav>
 <iframe id="view" title="Command Centre"></iframe>
 <dialog id="notes"><header><h3>Your feedback notes</h3><button data-close aria-label="Close">×</button></header><div class="body" id="notes-body"></div></dialog>
@@ -191,7 +197,8 @@
 
   function sendState() {
     const s = scene();
-    view.contentWindow && view.contentWindow.postMessage({ group: load("cc-group", "area"), day: load("cc-day", "25"), phase: s.phase, dark: s.dark }, "*");
+    view.contentWindow && view.contentWindow.postMessage({ group: load("cc-group", "area"), day: load("cc-day", "25"), phase: s.phase, dark: s.dark,
+      style: getStyle(), inset: getStyle() === "glass" ? (load("cc-nav", "open") === "collapsed" ? 56 : 244) + 12 : 0 }, "*");
   }
 
   const STATUS = {
@@ -220,6 +227,8 @@
     // Theme: Camp Nou by default; switching swaps the page and the nav re-sends its settings on load.
     const skin = load("cc-skin", "camp-nou");
     document.querySelectorAll("[data-s]").forEach(b => b.classList.toggle("on", b.dataset.s === skin));
+    document.documentElement.classList.toggle("glass", getStyle() === "glass");
+    document.querySelectorAll("[data-st]").forEach(b => b.classList.toggle("on", b.dataset.st === getStyle()));
     if (!view.src.endsWith(skin + ".html")) view.src = skin + ".html";
     document.body.classList.toggle("dark", s.dark);
     document.getElementById("now").textContent = s.note;
@@ -228,6 +237,10 @@
 
   view.addEventListener("load", sendState);
 
+  document.getElementById("style").addEventListener("click", e => {
+    const b = e.target.closest("[data-st]");
+    if (b) { save("cc-style", b.dataset.st); render(); }
+  });
   document.getElementById("group").addEventListener("click", e => {
     const b = e.target.closest("[data-g]");
     if (b) { save("cc-group", b.dataset.g); render(); }
@@ -284,7 +297,8 @@
     fetch("/api/version").then(r => r.json()).then(({ version, update }) => {
       showUpdate(update);
       if (version <= (META.version || 0)) return;
-      if (Date.now() - openedAt < 60000) location.reload();
+      const inUse = view.contentWindow.somethingOpen && view.contentWindow.somethingOpen();   // don't close what he's working in
+      if (Date.now() - openedAt < 60000 && !inUse) location.reload();
       else refreshBtn.classList.add("fresh");
     }).catch(() => {});
   }, 5000);
@@ -383,7 +397,7 @@
   }
   document.getElementById("collapse").addEventListener("click", () => {
     save("cc-nav", load("cc-nav", "open") === "collapsed" ? "open" : "collapsed");
-    applyNav();
+    applyNav(); sendState();
   });
 
   // Keep Auto in step with the clock, redrawing only when the time of day actually changes.

@@ -17,6 +17,7 @@ from pathlib import Path
 import webview
 
 import collectors
+import hr
 import updater
 
 ROOT = Path(__file__).resolve().parent
@@ -117,6 +118,9 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/locker":
             self.send_body(200, json.dumps({"entries": collectors.read_locker()}, ensure_ascii=False), "application/json")
             return
+        if path == "/api/hr":
+            self.send_body(200, json.dumps(hr.desk(), ensure_ascii=False), "application/json")
+            return
         super().do_GET()
 
     def do_POST(self):
@@ -162,6 +166,27 @@ class Handler(SimpleHTTPRequestHandler):
             except (ValueError, TypeError, KeyError, AttributeError, IndexError, OSError):
                 self.send_response(400)
                 self.end_headers()
+            return
+        if self.path in ("/api/hr/attendance", "/api/hr/skip", "/api/hr/leave"):
+            # The HR desk: the only requests that change anything in Frappe, so only the app's own page may send them.
+            if self.headers.get("Sec-Fetch-Site") != "same-origin":
+                self.send_error(403)
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                if self.path == "/api/hr/attendance":
+                    result = hr.mark_attendance(body["dates"], body["status"])
+                elif self.path == "/api/hr/skip":
+                    result = hr.skip_days(body["dates"])
+                else:
+                    result = hr.decide_leave(body["name"], body["action"], body["modified"])
+                self.send_body(200, json.dumps(result, ensure_ascii=False), "application/json")
+            except hr.Refused as e:
+                self.send_body(409, json.dumps({"error": str(e)}, ensure_ascii=False), "application/json")
+            except (ValueError, TypeError, KeyError, AttributeError):
+                self.send_body(400, json.dumps({"error": "That request didn't make sense to the app"}), "application/json")
+            except Exception:   # offline, or Frappe down, before anything was sent
+                self.send_body(502, json.dumps({"error": "Couldn't reach Frappe, so nothing was changed"}), "application/json")
             return
         # The other thing the page may write: Omkar's own list, to data\my-list.md.
         if self.path != "/api/my-list":

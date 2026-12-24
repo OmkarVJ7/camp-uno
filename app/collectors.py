@@ -157,14 +157,15 @@ def frappe_items(today):
     return items, backlog, result
 
 
-# ---------- HR office (Frappe HR, on the same site; read-only) ----------
+# ---------- HR office (Frappe HR, on the same site) ----------
+# This file only reads. Marking attendance and deciding leave are in hr.py.
 # Attendance is read from Frappe: it ticks itself once every working day up to today is marked.
 # Open leave requests are read too: the ones waiting on Omkar are listed, and his own are left out of
 # the attendance count. If Frappe won't show them, leave is a plain weekly reminder instead.
 
 EMPLOYEE = "HR-EMP-00002"        # Omkar's record in Frappe HR
-HR_FILE = DATA / "hr.json"        # {"approver": the login his team's leave requests go to}; kept on this PC only
-ATTENDANCE_LOOKBACK_DAYS = 120
+HR_FILE = DATA / "hr.json"        # {"approver": the login his team's leave requests go to, "off": [days]}; this PC only
+ATTENDANCE_SINCE = date(2026, 10, 13)   # days before this aren't chased
 
 
 def hr_item(id, **fields):
@@ -175,18 +176,38 @@ def open_leaves():
     """Every open leave request the app's account can see, or None if they can't be read."""
     try:
         return frappe_get("/api/resource/Leave%20Application", {
-            "fields": json.dumps(["name", "employee", "employee_name", "from_date", "to_date", "leave_approver"]),
+            "fields": json.dumps(["name", "employee", "employee_name", "from_date", "to_date", "leave_approver", "leave_type",
+                                  "total_leave_days", "leave_balance", "description", "modified"]),
             "filters": json.dumps([["status", "=", "Open"], ["docstatus", "=", 0]]),
             "order_by": "from_date asc", "limit_page_length": 200})
     except Exception:  # offline or refused
         return None
 
 
-def leave_approver():
+def hr_settings():
+    """The approver, and the holidays and days off Omkar has set aside ("off")."""
     try:
-        return json.loads(HR_FILE.read_text(encoding="utf-8"))["approver"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+        saved = json.loads(HR_FILE.read_text(encoding="utf-8"))
+        return saved if isinstance(saved, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def attendance_days(today, leaves):
+    """What's marked in Frappe ({day: company}), and the working days still to mark.
+    Skipped: days he has asked leave for (Frappe marks those itself once approved) and days he set aside."""
+    rows = frappe_get("/api/resource/Attendance", {
+        "fields": json.dumps(["attendance_date", "company"]),
+        "filters": json.dumps([["employee", "=", EMPLOYEE], ["docstatus", "=", 1],
+                               ["attendance_date", ">=", (ATTENDANCE_SINCE - timedelta(days=30)).isoformat()],
+                               ["attendance_date", "<=", today.isoformat()]]),
+        "order_by": "attendance_date desc", "limit_page_length": 0}, timeout=15)
+    marked = {r["attendance_date"]: r["company"] for r in rows}
+    away = [(r["from_date"], r["to_date"]) for r in leaves or [] if r["employee"] == EMPLOYEE]
+    off = set(hr_settings().get("off", []))
+    days = [ATTENDANCE_SINCE + timedelta(days=n) for n in range((today - ATTENDANCE_SINCE).days + 1)]
+    return marked, [d for d in days if d.weekday() < 6 and d.isoformat() not in marked and d.isoformat() not in off
+                    and not any(a <= d.isoformat() <= b for a, b in away)]
 
 
 def attendance_item(today, leaves):
@@ -194,36 +215,22 @@ def attendance_item(today, leaves):
                    title="Mark today's attendance", sub="Once a day · Frappe HR",
                    url=f"{FRAPPE}/app/attendance?employee={EMPLOYEE}")
     try:
-        rows = frappe_get("/api/resource/Attendance", {
-            "fields": json.dumps(["attendance_date"]),
-            "filters": json.dumps([["employee", "=", EMPLOYEE], ["docstatus", "=", 1], ["attendance_date", "<=", today.isoformat()],
-                                   ["attendance_date", ">=", (today - timedelta(days=ATTENDANCE_LOOKBACK_DAYS)).isoformat()]]),
-            "order_by": "attendance_date desc", "limit_page_length": 1})
-        last = date.fromisoformat(rows[0]["attendance_date"]) if rows else None
+        marked, unmarked = attendance_days(today, leaves)
     except Exception:  # offline or refused: still remind, but say it wasn't checked
         return {**item, "sub": "Couldn't check Frappe HR just now"}
-    if last is None:
-        return {**item, "title": "Mark your attendance", "sub": f"Nothing marked in the last {ATTENDANCE_LOOKBACK_DAYS} days"}
-    # Working days are Monday to Saturday. The app can't see the holiday list, so holidays are counted too.
-    # Days he has asked leave for are skipped: Frappe marks those itself once the leave is approved.
-    away = [(r["from_date"], r["to_date"]) for r in leaves or [] if r["employee"] == EMPLOYEE]
-    unmarked = [d for d in (last + timedelta(days=n) for n in range(1, (today - last).days + 1))
-                if d.weekday() < 6 and not any(a <= d.isoformat() <= b for a, b in away)]
-    marked_to = f"{last:%a} {last.day} {last:%b}"
     if not unmarked:
-        return {**item, "title": "Attendance marked", "sub": f"Marked up to {marked_to} in Frappe HR", "done": True}
+        return {**item, "title": "Attendance marked", "sub": "Nothing left to mark", "done": True}
     before = [d for d in unmarked if d < today]
     if not before:
-        return {**item, "sub": f"Last marked {marked_to}"}
-    return {**item, "title": "Mark attendance",
-            "sub": f"{plural(len(unmarked), 'working day')} to mark · last marked {marked_to} · may include holidays",
+        return item
+    return {**item, "title": "Mark attendance", "sub": f"{plural(len(unmarked), 'working day')} to mark · may include holidays",
             "when": f"{plural(len(before), 'day')} behind", "due": "overdue", "late": len(before)}
 
 
 def leave_item(today, leaves):
     """The leave requests waiting on Omkar, or the weekly reminder when they can't be read. None if nothing waits."""
     item = hr_item("hr-leave", stage="Leave", priority=3, url=f"{FRAPPE}/app/leave-application?status=Open")
-    approver = leave_approver()
+    approver = hr_settings().get("approver")
     if leaves is None or not approver:
         monday = today - timedelta(days=today.weekday())
         late = (today - monday).days
@@ -562,7 +569,7 @@ def frappe_rules():
             "Meetings you've accepted and things only worth a look (Drive files, FYI messages) go last.",
             "Each item sits in the building for its work area; Claude picks the area when it reads the source.",
             "HR office, Monday to Saturday: attendance is read from Frappe and ticks itself once you're marked up to "
-            "today (days you've asked leave for are skipped). Leave shows the open requests waiting for your approval.",
+            "today (days you've asked leave for, or set aside as holidays, are skipped). Leave shows the open requests waiting for your approval.",
         ],
     }
 

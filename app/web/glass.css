@@ -1,0 +1,77 @@
+/* The Glass style: the map fills the window, and the menu, cards and buttons float over it as frosted
+   panels. Only applies when <html> has the class "glass" (the Style switch in the menu), so Classic is
+   untouched. Shared by the menu page and both themes. */
+html.glass {
+  --g-fill: rgba(255, 255, 255, .62); --g-strong: rgba(255, 255, 255, .78);
+  --g-edge: rgba(255, 255, 255, .75); --g-line: rgba(39, 43, 42, .12); --g-soft: rgba(39, 43, 42, .07);
+  --g-shadow: 0 10px 34px rgba(16, 32, 40, .18), inset 0 1px 0 rgba(255, 255, 255, .8);
+  --g-small: 0 3px 12px rgba(16, 32, 40, .16), inset 0 1px 0 rgba(255, 255, 255, .8);
+  --g-blur: blur(22px) saturate(170%);
+}
+html.glass:has(> body.dark) {
+  --g-fill: rgba(20, 29, 38, .62); --g-strong: rgba(20, 29, 38, .8);
+  --g-edge: rgba(255, 255, 255, .16); --g-line: rgba(255, 255, 255, .13); --g-soft: rgba(255, 255, 255, .09);
+  --g-shadow: 0 12px 36px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .12);
+  --g-small: 0 3px 12px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .1);
+}
+
+/* ---------- The menu page ---------- */
+html.glass body > nav {
+  position: fixed; z-index: 2; left: 12px; top: 12px; bottom: 12px; width: var(--nav-w, 244px);
+  background: var(--g-fill) !important; border: 1px solid var(--g-edge) !important; border-radius: 22px;
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); box-shadow: var(--g-shadow);
+  scrollbar-width: thin; scrollbar-color: var(--g-line) transparent;
+}
+html.glass body:has(> nav) { display: block; }
+html.glass body > iframe { position: fixed; inset: 0; }
+html.glass nav .seg, html.glass body.dark nav .seg { background: var(--g-soft); border-radius: 11px; }
+html.glass nav .seg button { border-radius: 9px; }
+html.glass nav .seg button.on, html.glass body.dark nav .seg button.on { background: var(--g-strong); box-shadow: var(--g-small); }
+html.glass nav .refresh, html.glass body.dark nav .refresh { background: var(--g-strong); border: 1px solid var(--g-edge); border-radius: 12px; box-shadow: var(--g-small); }
+html.glass nav .conn:hover, html.glass body.dark nav .conn:hover, html.glass nav .collapse:hover { background: var(--g-soft); border-radius: 9px; }
+html.glass nav textarea, html.glass body.dark nav textarea { background: var(--g-soft); border: 1px solid var(--g-line); border-radius: 11px; }
+html.glass nav .sec h4, html.glass nav .now, html.glass nav .foot, html.glass nav .st { color: #4A5250; }
+html.glass body.dark nav :is(.sec h4, .now, .foot, .st) { color: #B9C2C0; }
+html.glass nav .conn.s-stale .st { color: var(--sm-amber-700); }
+html.glass body.dark nav .conn.s-stale .st { color: var(--sm-amber-300); }
+html.glass dialog, html.glass body.dark dialog { background: var(--g-strong); border: 1px solid var(--g-edge); border-radius: 22px; box-shadow: var(--g-shadow); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); }
+
+/* ---------- The map pages ---------- */
+html.glass body:has(> .stage) { --ui-line: var(--g-line); --ui-chip: var(--g-soft); --ui-sub: #4A5250; }
+html.glass body.dark:has(> .stage) { --ui-sub: #B9C2C0; }
+html.glass .top { position: absolute; left: var(--inset, 0px); right: 0; top: 0; padding: 16px 20px; gap: 10px; }
+/* The logo is already in the menu, so the bar keeps just the title and date, each on its own glass. */
+html.glass .top > img { display: none; }
+html.glass .top :is(h1, .meta, .res) { white-space: nowrap; }
+html.glass .top h1 { font-size: 17px; }
+html.glass .top .meta { font-size: 11.5px; color: var(--ui-ink) !important; }
+@media (max-width: 1560px) { html.glass .top .meta { display: none; } }
+html.glass .top :is(h1, .meta) { padding: 5px 14px; border-radius: 999px; }
+html.glass .res, html.glass .res.quiet, html.glass .top :is(h1, .meta) {
+  background: var(--g-fill); border: 1px solid var(--g-edge); box-shadow: var(--g-small);
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur);
+}
+html.glass .res.warn { background: rgba(254, 243, 199, .85); border-color: rgba(180, 83, 9, .35); }
+html.glass body.dark .res.warn { background: rgba(58, 42, 10, .85); }
+html.glass :is(.pop, .next, .ctrls, .scorepanel) {
+  background: var(--g-fill); border: 1px solid var(--g-edge); border-radius: 22px; box-shadow: var(--g-shadow);
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur);
+}
+html.glass .pop, html.glass .scorepanel { background: var(--g-strong); }
+html.glass .next { left: calc(24px + var(--inset, 0px)); }
+html.glass .ctrls button { border-radius: 14px; }
+html.glass .pop header { background: color-mix(in srgb, var(--head, #494D4C) 88%, transparent) !important; }
+html.glass .pop .body { scrollbar-width: thin; scrollbar-color: var(--g-line) transparent; }
+html.glass :is(.btn2, .go) { border-radius: 999px; }
+html.glass .btn2 { background: var(--g-strong); border: 1px solid var(--g-line); box-shadow: var(--g-small); }
+html.glass .btn2:hover:not(:disabled) { background: var(--g-soft); }
+html.glass .go { box-shadow: 0 4px 14px rgba(0, 40, 80, .25), inset 0 1px 0 rgba(255, 255, 255, .3); }
+html.glass .pop input:not([type=checkbox]) { background: var(--g-soft); border: 1px solid var(--g-line); border-radius: 12px; }
+html.glass :is(.hr-ask, .hr-msg) { background: var(--ui-bg); border-width: 1px; border-radius: 14px; }
+html.glass .hr-days { background: var(--g-soft); border: 0; border-radius: 12px; }
+/* Name tags are see-through but not blurred: there are many of them, and blurring each would slow the map. */
+html.glass .label { background: var(--g-strong); border: 1px solid var(--g-edge); border-radius: 12px; box-shadow: var(--g-small); }
+html.glass .hint { background: var(--g-fill); opacity: 1; }
+html.glass nav .seg button:not(.on), html.glass nav :is(.times, .rf, .info, .collapse) { color: #4A5250; }
+html.glass body.dark nav .seg button:not(.on), html.glass body.dark nav :is(.times, .rf, .info, .collapse) { color: #B9C2C0; }
+html.glass .stage:has(.pop:not([hidden])) .hint { display: none; }

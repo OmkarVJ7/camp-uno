@@ -14,7 +14,9 @@ A local desktop dashboard on Omkar's Windows PC: one beautiful screen that shows
 - Omkar has used it for two working days and signed off.
 
 ## Rules
-- Read-only in v1. The app shows and links; it never sends, posts, edits CRM records or deletes anything.
+- Read-only, with one exception Omkar approved on 24 Dec 2026: in the HR office he can mark his own attendance and approve or reject leave sent to him. Those writes live only in `app\hr.py`, always need his click and a confirmation, and are never automatic or used by agents. Everything else only shows and links; it never sends, posts, edits CRM records or deletes anything.
+- Never test HR writes against the real Frappe site; use a stand-in server with made-up records.
+- No personal email addresses in the code; they go in `data\hr.json`.
 - No credentials in code or in synced folders. Reuse the Frappe key from the Windows keyring (service `frappe-springmoney`), as `C:\Users\Vismi\claude-connectors\frappe_mcp.py` does.
 - Everything lives on D: (`D:\command-centre`): code, the Python environment (`.venv`), and app data (`data\`). Never install packages or write app data to C:, which is short on space. Keep dependencies small.
 - Layout: `app\` is the real app (`main.py` window + local server, `collectors.py` data, `web\` The Base page). `design-options\` holds the earlier mock-ups for reference only.

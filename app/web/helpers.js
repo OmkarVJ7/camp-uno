@@ -105,6 +105,26 @@ function onDaySize(fn) {
   window.addEventListener("message", e => { if (e.data && e.data.day) fn(e.data.day); });
 }
 
+// Classic or Glass (the Style switch in the menu). Glass is the default while Omkar tries it out.
+function getStyle() {
+  try { return localStorage.getItem("cc-style") === "classic" ? "classic" : "glass"; } catch (e) { return "glass"; }
+}
+document.documentElement.classList.toggle("glass", getStyle() === "glass");
+// In Glass the menu and the top bar float over the map, so the map is centred in the space they leave.
+function mapRoom(stage) {
+  const glass = document.documentElement.classList.contains("glass"), st = stage.getBoundingClientRect();
+  const left = glass ? parseFloat(document.documentElement.style.getPropertyValue("--inset")) || 0 : 0, top = glass ? 56 : 0;
+  return { width: st.width - left, height: st.height - top, x: left / 2, y: top / 2 };
+}
+function onStyle(fn) {
+  window.addEventListener("message", e => {
+    if (!e.data || !e.data.style) return;
+    document.documentElement.classList.toggle("glass", e.data.style === "glass");
+    document.documentElement.style.setProperty("--inset", (e.data.inset || 0) + "px");
+    fn();
+  });
+}
+
 // The left nav tells the page the time of day and whether panels should be dark.
 function onScene(fn) {
   window.addEventListener("message", e => { if (e.data && e.data.phase) fn(e.data.phase, !!e.data.dark); });
