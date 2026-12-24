@@ -75,3 +75,8 @@ html.glass .hint { background: var(--g-fill); opacity: 1; }
 html.glass nav .seg button:not(.on), html.glass nav :is(.times, .rf, .info, .collapse) { color: #4A5250; }
 html.glass body.dark nav .seg button:not(.on), html.glass body.dark nav :is(.times, .rf, .info, .collapse) { color: #B9C2C0; }
 html.glass .stage:has(.pop:not([hidden])) .hint { display: none; }
+/* A little atmosphere: warm light from the top left, and edges that fall away. */
+html.glass .stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: radial-gradient(70% 60% at 22% 0%, rgba(255, 246, 214, .3), transparent 70%), radial-gradient(75% 75% at 50% 48%, transparent 62%, rgba(8, 48, 44, .22)); }
+html.glass body.dark .stage::after { background: radial-gradient(75% 75% at 50% 48%, transparent 55%, rgba(2, 8, 16, .45)); }
+html.glass .map { z-index: 2; }

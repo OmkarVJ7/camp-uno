@@ -539,6 +539,7 @@
   ];
 
   function walkers() {
+    if (!peopleOn()) return "";
     return WALKERS.map((p, n) => {
       const list = p.route.map(([x, y]) => iso(x, y));
       const d = "M" + list.map(q => q.map(v => v.toFixed(1)).join(" ")).join(" L");

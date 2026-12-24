@@ -123,6 +123,11 @@ function onFont(fn) {
   window.addEventListener("storage", e => { if (e.key === "cc-font") { applyFont(); fn(); } });
 }
 
+// Whether people stroll around the map (the person button). Crowds outside buildings always show: they mean overdue work.
+function peopleOn() {
+  try { return localStorage.getItem("cc-people") !== "off"; } catch (e) { return true; }
+}
+
 // Classic or Glass (the Style switch in the menu). Glass is the default while Omkar tries it out.
 function getStyle() {
   try { return localStorage.getItem("cc-style") === "classic" ? "classic" : "glass"; } catch (e) { return "glass"; }
@@ -137,9 +142,10 @@ function mapRoom(stage) {
 function onStyle(fn) {
   window.addEventListener("message", e => {
     if (!e.data || !e.data.style) return;
+    const changed = document.documentElement.classList.contains("glass") !== (e.data.style === "glass");
     document.documentElement.classList.toggle("glass", e.data.style === "glass");
     document.documentElement.style.setProperty("--inset", (e.data.inset || 0) + "px");
-    fn();
+    fn(changed);
   });
 }
 
