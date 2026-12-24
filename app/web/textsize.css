@@ -1,13 +1,11 @@
-/* Text size (the A− and A+ buttons on the map). --fs is 1 for normal. It resizes the menu, name tags,
-   pop-ups and cards, but not the map itself, which has its own zoom. */
+/* Text size (the A− and A+ buttons on the map). --fs is 1 for full size. Only what's inside the menu,
+   pop-ups and cards is resized; the panels keep their own size, so smaller text shows more in each.
+   Name tags fit their text, so they shrink with it. The map has its own zoom. */
 nav > *, dialog > *, .top > *, .next > *, .pop > *, .scorepanel > * { zoom: var(--fs, 1); }
 body.collapsed nav > * { zoom: 1; }
-body:not(.collapsed) { --nav-w: calc(244px * var(--fs, 1)); }
-dialog { width: min(calc(520px * var(--fs, 1)), 92vw) !important; }
 .label { transform: translate(-50%, -100%) scale(var(--fs, 1)) !important; transform-origin: 50% 100%; }
-.pop { width: calc(340px * var(--fs, 1)) !important; }
-.scorepanel { width: calc(320px * var(--fs, 1)) !important; }
-.next { max-width: calc(560px * var(--fs, 1)) !important; }
-/* Pop-ups scroll inside rather than grow past the map. */
-.pop .body { max-height: min(340px, calc(560px / var(--fs, 1))) !important; }
-.pop .body:has(.hr-leave, .hr-row) { max-height: min(470px, calc(560px / var(--fs, 1))) !important; }
+/* Heights inside a resized panel are divided back, so the panel is equally tall at every text size. */
+.pop .body { max-height: calc(340px / var(--fs, 1)) !important; }
+.pop .body:has(.hr-leave, .hr-row) { max-height: calc(470px / var(--fs, 1)) !important; }
+.pop .hr-days { max-height: calc(170px / var(--fs, 1)); grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+dialog .body { max-height: calc(70vh / var(--fs, 1)) !important; }

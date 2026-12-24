@@ -199,7 +199,7 @@
   function sendState() {
     const s = scene();
     view.contentWindow && view.contentWindow.postMessage({ group: load("cc-group", "area"), day: load("cc-day", "25"), phase: s.phase, dark: s.dark,
-      style: getStyle(), inset: getStyle() === "glass" ? (load("cc-nav", "open") === "collapsed" ? 56 : Math.round(244 * getFont())) + 12 : 0 }, "*");
+      style: getStyle(), inset: getStyle() === "glass" ? (load("cc-nav", "open") === "collapsed" ? 56 : 244) + 12 : 0 }, "*");
   }
 
   const STATUS = {
@@ -276,7 +276,7 @@
       .finally(() => location.reload());
   });
   window.addEventListener("message", e => { if (e.data && e.data.refresh) refreshNow(); });
-  onFont(sendState);   // the menu grows with the text, so the map makes room
+  onFont(() => {});   // keep the menu's text in step with the map's A− and A+
 
   // When the app has moved to a newer approved version from GitHub, say so and how to see it.
   // Page changes show after a reload; changes to the app itself need it closed and opened again.
