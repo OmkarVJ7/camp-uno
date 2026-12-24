@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="glass.css">
+<link rel="stylesheet" href="textsize.css">
 <style>
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; }
@@ -904,7 +905,7 @@
     pop.innerHTML = `<header style="background:${color};--head:${color}">${head}<button class="x" data-close>×</button></header><div class="body">${body}</div>`;
     pop.hidden = false;
     // Open to the right of the object, or to the left when near the right edge.
-    const left = anchor[0] > 700 ? anchor[0] - 370 : anchor[0] + 30;
+    const left = anchor[0] > 700 ? anchor[0] - pop.offsetWidth - 30 : anchor[0] + 30;
     const top = Math.max(10, Math.min(anchor[1] - 120, 660 - pop.offsetHeight - 10));
     pop.style.left = left + "px"; pop.style.top = top + "px";
     if (focusAdd) { const inp = pop.querySelector(".add input"); inp && inp.focus(); focusAdd = false; }
@@ -977,7 +978,7 @@
     render();
   }
 
-  onGroupChange(m => { mode = m; selected = null; render(); });
+  onGroupChange(m => { if (m === mode) return; mode = m; selected = null; render(); });
   onDaySize(d => { if (d !== daySize) { daySize = d; selected = null; assignTrack(); render(); } });
   assignTrack();
   onScene(setScene);

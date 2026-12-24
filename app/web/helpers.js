@@ -105,6 +105,26 @@ function onDaySize(fn) {
   window.addEventListener("message", e => { if (e.data && e.data.day) fn(e.data.day); });
 }
 
+// Text size, set with A− and A+ on the map and shared by the menu and both themes.
+const FONT_SIZES = [.85, 1, 1.15, 1.3, 1.5];
+function getFont() {
+  try { const f = +localStorage.getItem("cc-font"); return FONT_SIZES.includes(f) ? f : 1; } catch (e) { return 1; }
+}
+const applyFont = () => {
+  document.documentElement.style.setProperty("--fs", getFont());
+  document.documentElement.classList.toggle("big-text", getFont() >= 1.3);
+};
+applyFont();
+function stepFont(by) {
+  const at = Math.max(0, Math.min(FONT_SIZES.length - 1, FONT_SIZES.indexOf(getFont()) + by));
+  try { localStorage.setItem("cc-font", FONT_SIZES[at]); } catch (e) {}
+  applyFont();
+}
+// The browser tells the other pages when a saved setting changes; that's how the menu follows the map's buttons.
+function onFont(fn) {
+  window.addEventListener("storage", e => { if (e.key === "cc-font") { applyFont(); fn(); } });
+}
+
 // Classic or Glass (the Style switch in the menu). Glass is the default while Omkar tries it out.
 function getStyle() {
   try { return localStorage.getItem("cc-style") === "classic" ? "classic" : "glass"; } catch (e) { return "glass"; }

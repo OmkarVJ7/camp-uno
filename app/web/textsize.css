@@ -1,0 +1,16 @@
+/* Text size (the A− and A+ buttons on the map). --fs is 1 for normal. It resizes the menu, name tags,
+   pop-ups and cards, but not the map itself, which has its own zoom. */
+nav > *, dialog > *, .next > *, .pop > *, .scorepanel > * { zoom: var(--fs, 1); }
+.top > * { zoom: min(var(--fs, 1), 1.15); }   /* the top bar has the least room */
+body.collapsed nav > * { zoom: 1; }
+body:not(.collapsed) { --nav-w: calc(244px * var(--fs, 1)); }
+dialog { width: min(calc(520px * var(--fs, 1)), 92vw) !important; }
+.label { transform: translate(-50%, -100%) scale(var(--fs, 1)) !important; transform-origin: 50% 100%; }
+.pop { width: calc(340px * var(--fs, 1)) !important; }
+.scorepanel { width: calc(320px * var(--fs, 1)) !important; }
+.next { max-width: calc(560px * var(--fs, 1)) !important; }
+/* Pop-ups scroll inside rather than grow past the map. */
+.pop .body { max-height: min(340px, calc(560px / var(--fs, 1))) !important; }
+.pop .body:has(.hr-leave, .hr-row) { max-height: min(470px, calc(560px / var(--fs, 1))) !important; }
+/* At the two biggest sizes there isn't room for both, so the "Your move" card steps aside for a pop-up. */
+html.big-text .stage:has(.pop:not([hidden])) .next { display: none; }
