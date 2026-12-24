@@ -164,7 +164,8 @@ def frappe_items(today):
 # the attendance count. If Frappe won't show them, leave is a plain weekly reminder instead.
 
 EMPLOYEE = "HR-EMP-00002"        # Omkar's record in Frappe HR
-HR_FILE = DATA / "hr.json"        # {"approver": the login his team's leave requests go to, "off": [days]}; this PC only
+HR_FILE = DATA / "hr.json"        # {"approver": the login his team's leave requests go to, "off": [days],
+                                  # "hidden": {leave request: when it was last changed}}; this PC only
 ATTENDANCE_SINCE = date(2026, 10, 13)   # days before this aren't chased
 
 
@@ -227,6 +228,16 @@ def attendance_item(today, leaves):
             "when": f"{plural(len(before), 'day')} behind", "due": "overdue", "late": len(before)}
 
 
+def my_leaves(leaves):
+    """The requests waiting on Omkar, split into those showing and those he hid. A hidden one comes
+    back by itself if it changes in Frappe."""
+    settings = hr_settings()
+    mine = [r for r in leaves if r["leave_approver"] == settings.get("approver")]
+    hidden = settings.get("hidden", {})
+    is_hidden = lambda r: hidden.get(r["name"]) == r["modified"]
+    return [r for r in mine if not is_hidden(r)], [r for r in mine if is_hidden(r)]
+
+
 def leave_item(today, leaves):
     """The leave requests waiting on Omkar, or the weekly reminder when they can't be read. None if nothing waits."""
     item = hr_item("hr-leave", stage="Leave", priority=3, url=f"{FRAPPE}/app/leave-application?status=Open")
@@ -237,7 +248,7 @@ def leave_item(today, leaves):
         return {**item, "stamp": monday.isoformat(), "title": "Check leaves",
                 "sub": "Once a week · approve or reject open requests in Frappe HR", "late": late,
                 "when": f"Since Monday · {plural(late, 'day')} late" if late else "Today", "due": "overdue" if late else "today"}
-    rows = [r for r in leaves if r["leave_approver"] == approver]
+    rows = my_leaves(leaves)[0]
     if not rows:
         return None
     item["url"] += "&leave_approver=" + urllib.parse.quote(approver)

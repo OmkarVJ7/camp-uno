@@ -4,6 +4,7 @@ const HrDesk = (() => {
   let desk = null, failed = false;      // what the app last read from Frappe
   let unticked = new Set();             // backlog days left out (all are ticked to begin with)
   let open = false;                     // the backlog list is showing
+  let showHidden = false;               // the hidden requests are listed
   let ask = null;                       // the change waiting for a yes: { text, yes, run }
   let busy = "", said = null;           // progress, and the last outcome: { ok, text }
   let changed = false;                  // something was saved, so the map needs fresh numbers
@@ -64,6 +65,18 @@ const HrDesk = (() => {
     await load();
   }
 
+  // Hiding only affects Camp Uno, and can be undone, so it doesn't ask first.
+  async function hide(l, on) {
+    busy = on ? "Hiding…" : "Putting back…"; said = null; redraw();
+    try {
+      await post("hide", { name: l.name, modified: l.modified, hide: on });
+      changed = true;
+      said = { ok: true, text: on ? `Hidden from Camp Uno. It's still open in Frappe.` : `${l.who}'s request is back.` };
+    } catch (e) { said = { ok: false, text: e.message }; }
+    busy = "";
+    await load();
+  }
+
   function html() {
     if (!desk && !failed) { load(); return '<div class="muted">Reading Frappe HR…</div>'; }
     if (failed === "old") return '<div class="muted">Close Camp Uno and open it again to finish updating it.</div>';
@@ -92,11 +105,14 @@ const HrDesk = (() => {
 
     s += "<h4>Leave waiting on you</h4>";
     if (!desk.leaves) s += '<div class="muted">Couldn\'t read leave requests from Frappe just now.</div>';
-    else if (!desk.leaves.length) s += '<div class="muted">None. All clear.</div>';
-    else s += desk.leaves.map(l => `<div class="hr-leave"><div><b>${esc(l.who)}</b> · ${span(l)}${l.from < desk.today ? ' <span class="late">past</span>' : ""}</div>
+    else if (!desk.leaves.some(l => !l.hidden)) s += '<div class="muted">None. All clear.</div>';
+    else s += desk.leaves.filter(l => !l.hidden).map(l => `<div class="hr-leave"><div><b>${esc(l.who)}</b> · ${span(l)}${l.from < desk.today ? ' <span class="late">past</span>' : ""}</div>
       <div class="muted">${esc(l.type)} · ${count(l.days, "day")} · balance ${esc(l.balance)}</div>${l.reason ? `<div class="hr-why">${esc(l.reason)}</div>` : ""}
       ${worked(l) ? `<div class="hr-clash">${worked(l)} Frappe won't approve the leave until that attendance is cancelled.</div>` : ""}
-      <div class="actions"><button class="btn2" data-hr="leave" data-v="Approve" data-id="${esc(l.name)}" ${worked(l) ? "disabled" : off}>Approve</button><button class="btn2" data-hr="leave" data-v="Reject" data-id="${esc(l.name)}" ${off}>Reject</button><a class="muted" href="${safeUrl(l.url)}" target="_blank">Frappe →</a></div></div>`).join("");
+      <div class="actions"><button class="btn2" data-hr="leave" data-v="Approve" data-id="${esc(l.name)}" ${worked(l) ? "disabled" : off}>Approve</button><button class="btn2" data-hr="leave" data-v="Reject" data-id="${esc(l.name)}" ${off}>Reject</button><button class="btn2" data-hr="hide" data-id="${esc(l.name)}" title="Stop showing this in Camp Uno. Frappe isn't changed." ${off}>Hide</button><a class="muted" href="${safeUrl(l.url)}" target="_blank">Frappe →</a></div></div>`).join("");
+    const hidden = (desk.leaves || []).filter(l => l.hidden);
+    if (hidden.length) s += `<button class="hr-more" data-hr="hidden">${showHidden ? "▾" : "▸"} ${hidden.length} hidden</button>` + (showHidden ? hidden.map(l =>
+      `<div class="hr-row" style="padding:4px 0"><span class="muted">${esc(l.who)} · ${span(l)}</span><button class="btn2" data-hr="unhide" data-id="${esc(l.name)}" ${off}>Put back</button></div>`).join("") : "");
     return s + '<div class="note">Saves to Frappe HR as your work login. A record of every change is kept in data\\hr-log.md.</div>';
   }
 
@@ -109,6 +125,8 @@ const HrDesk = (() => {
     if (kind === "yes") { const run = ask.run; ask = null; run(); return true; }
     if (kind === "no") ask = null;
     else if (kind === "open") open = !open;
+    else if (kind === "hidden") showHidden = !showHidden;
+    else if (kind === "hide" || kind === "unhide") { hide(desk.leaves.find(l => l.name === b.dataset.id), kind === "hide"); return true; }
     else if (kind === "all") unticked = new Set();
     else if (kind === "none") unticked = new Set(desk.days);
     else if (kind === "tick") b.checked ? unticked.delete(v) : unticked.add(v);

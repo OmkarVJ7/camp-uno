@@ -101,7 +101,8 @@ def desk():
     except Exception:   # offline or refused: the page says it couldn't be read
         pass
     if leaves is not None and approver:
-        mine = [r for r in leaves if r["leave_approver"] == approver]
+        showing, hidden = collectors.my_leaves(leaves)
+        mine, hidden = showing + hidden, {r["name"] for r in hidden}
         try:
             worked = worked_days(mine)
         except Exception:   # only a warning is lost; Frappe still checks for itself
@@ -109,6 +110,7 @@ def desk():
         out["leaves"] = [{"name": r["name"], "who": r["employee_name"], "type": r["leave_type"], "from": r["from_date"],
                           "to": r["to_date"], "days": r["total_leave_days"], "balance": r["leave_balance"],
                           "reason": r["description"] or "", "modified": r["modified"], "worked": worked.get(r["name"], {}),
+                          "hidden": r["name"] in hidden,
                           "url": f"{collectors.FRAPPE}/app/leave-application/{urllib.parse.quote(r['name'])}"}
                          for r in mine]
     return out
@@ -168,6 +170,20 @@ def skip_days(dates):
         settings["off"] = sorted({*settings.get("off", []), *(d.isoformat() for d in dates)})
         collectors.write_atomic(collectors.HR_FILE, json.dumps(settings, indent=2))
     return {"saved": [d.isoformat() for d in dates], "problems": {}}
+
+
+def hide_leave(name, modified, hide):
+    """Hides a request from Camp Uno, or puts it back. Remembered on this PC only; Frappe isn't touched."""
+    name = str(name)
+    with one_at_a_time:
+        settings = collectors.hr_settings()
+        hidden = settings.setdefault("hidden", {})
+        if hide:
+            hidden[name] = str(modified)
+        else:
+            hidden.pop(name, None)
+        collectors.write_atomic(collectors.HR_FILE, json.dumps(settings, indent=2))
+    return {"saved": [name], "problems": {}}
 
 
 def decide_leave(name, action, modified):

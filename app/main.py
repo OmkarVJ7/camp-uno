@@ -167,7 +167,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_response(400)
                 self.end_headers()
             return
-        if self.path in ("/api/hr/attendance", "/api/hr/skip", "/api/hr/leave"):
+        if self.path in ("/api/hr/attendance", "/api/hr/skip", "/api/hr/hide", "/api/hr/leave"):
             # The HR desk: the only requests that change anything in Frappe, so only the app's own page may send them.
             if self.headers.get("Sec-Fetch-Site") != "same-origin":
                 self.send_error(403)
@@ -178,6 +178,8 @@ class Handler(SimpleHTTPRequestHandler):
                     result = hr.mark_attendance(body["dates"], body["status"])
                 elif self.path == "/api/hr/skip":
                     result = hr.skip_days(body["dates"])
+                elif self.path == "/api/hr/hide":
+                    result = hr.hide_leave(body["name"], body["modified"], bool(body["hide"]))
                 else:
                     result = hr.decide_leave(body["name"], body["action"], body["modified"])
                 self.send_body(200, json.dumps(result, ensure_ascii=False), "application/json")
