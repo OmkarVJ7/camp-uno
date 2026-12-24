@@ -177,6 +177,9 @@
   .stage.dragging { cursor: grabbing; }
 
   /* Names off: only the numbers stay; hovering a building or its number shows the name. */
+  /* Buildings that carry their own banner only need their number floating above. */
+  .label.signed { gap: 0; padding: 2px; border-radius: 999px; }
+  .label.signed .nm { display: none; }
   body.compact .label { gap: 0; padding: 2px; pointer-events: auto; cursor: pointer; }
   body.compact .label .nm, body.compact .label.nonum { display: none; }
   body.compact .label.show, body.compact .label:hover { gap: 6px; padding: 2px 8px; z-index: 3; }
@@ -216,7 +219,7 @@
     <span class="sep"></span>
     <button data-c="labels" title="Show or hide names (numbers stay)" aria-label="Show or hide names"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 3h7l5 5-5 5H2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="5.2" cy="8" r="1.3" fill="currentColor"/></svg></button>
     <span class="sep"></span>
-    <button data-c="people" title="People strolling around: on or off" aria-label="People strolling around"><svg viewBox="0 0 16 16" width="15" height="15"><circle cx="8" cy="4" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 14v-1.5a4.5 4.5 0 0 1 9 0V14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+    <button data-c="people" title="People on the map: on or off" aria-label="People on the map"><svg viewBox="0 0 16 16" width="15" height="15"><circle cx="8" cy="4" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 14v-1.5a4.5 4.5 0 0 1 9 0V14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
     <button data-c="spiral" title="Spiral pass map" aria-label="Spiral pass map"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M8 8a1.4 1.4 0 0 1 1.4 1.4A2.8 2.8 0 0 1 6.6 12.2 4.2 4.2 0 0 1 2.4 8 5.6 5.6 0 0 1 8 2.4 7 7 0 0 1 15 9.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
     <button data-c="shuffle" title="Shuffle the pass map" aria-label="Shuffle the pass map"><svg viewBox="0 0 16 16" width="15" height="15"><rect x="2" y="2" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="5.5" cy="5.5" r="1.2" fill="currentColor"/><circle cx="10.5" cy="10.5" r="1.2" fill="currentColor"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/></svg></button>
   </div>
@@ -567,6 +570,28 @@
         <text x="${(w - .5) * W / 4}" y="6.2" text-anchor="middle" font-size="5.6" font-weight="700" fill="#FCFFFE" font-family="Inter" letter-spacing=".1em">LOCKERS</text></g>`;
   }
 
+  // The building's name as a banner on its front wall, like LOCKERS. Long names take two lines on narrow
+  // walls. After dark the banner is lit, so it stays readable.
+  function banner(name, style, x, y, h, w, d) {
+    const text = name.replace(/&amp;/g, "&").toUpperCase(), glow = svg => { if (PHASES[phase].lit) lights.push(svg); return svg; };
+    const type = 'text-anchor="middle" font-weight="700" fill="#FCFFFE" font-family="Inter" letter-spacing=".04em"';
+    if (style === "arena") {   // wrapped round the drum
+      const [cx, cy] = iso(x + 1, y + 1), hh = Math.max(24, h * .6), z = hh * .42, size = Math.min(11, 92 / (text.length * .74)), arc = (rise) => `M${cx - 46},${cy - z - rise} A46,23 0 0 0 ${cx + 46},${cy - z - rise}`;
+      return glow(`<path d="${arc(-1)} v-15 A46,23 0 0 1 ${cx - 46},${cy - z - 14} Z" fill="${GRANA}"/><path id="sf-drum" d="${arc(2.6)}" fill="none"/><text font-size="${size.toFixed(1)}" ${type}><textPath href="#sf-drum" startOffset="50%">${esc(text)}</textPath></text>`);
+    }
+    // Where the front wall is: left end, right end, its y, and its height.
+    const [x0, x1, yw, top] = { training: [x + .1, x + w - .1, y + .6, Math.max(20, h * .55)], masia: [x + .02, x + 1.98, y + 1.82, Math.max(24, h * .7)], museum: [x, x + 2, y + 2, Math.max(28, h * .8) + 5],
+      fanzone: [x + .05, x + 1.95, y + 2.05, 30] }[style] || [x, x + w, y + d, h + 5];
+    // The club offices and HR office wear it on their right wall: the big screen and My list stand in front of the other.
+    const onRightWall = style === "office" || style === "house";
+    const room = (onRightWall ? d : x1 - x0) * W / 2, one = Math.min(10.5, (room - 8) / (text.length * .7));
+    const lines = one < 8 && text.includes(" & ") ? [text.split(" & ")[0], "& " + text.split(" & ")[1]] : [text];
+    const size = Math.min(10.5, (room - 8) / (Math.max(...lines.map(l => l.length)) * .7)), wide = Math.min(room, Math.max(...lines.map(l => l.length)) * size * .7 + 14), tall = lines.length * (size + 1.5) + 4;
+    const posts = style === "fanzone" ? [x0 + .1, x1 - .1].map(px => { const [p, q] = [iso(px, yw), iso(px, yw, top)]; return `<path d="M${p}L${q}" stroke="#494D4C" stroke-width="2"/>`; }).join("") : "";
+    return posts + glow(`<g transform="${onRightWall ? shear(x + w, y + d - (room - wide) / 2 / 36, top - 2) : shearL(x0 + (room - wide) / (w > 3 ? 8 : 2) / 36, yw, top - (style === "fanzone" ? 0 : 2))}"><rect width="${wide.toFixed(1)}" height="${tall.toFixed(1)}" rx="2" fill="${GRANA}" stroke="#FCFFFE" stroke-width=".8"/>
+      ${lines.map((l, i) => `<text x="${(wide / 2).toFixed(1)}" y="${((i + 1) * (size + 1.5) - .2).toFixed(1)}" font-size="${size.toFixed(1)}" ${type}>${esc(l)}</text>`).join("")}</g>`);
+  }
+
   function building(x, y, h, color, style, w = 2, d = 2) {
     if (style === "training") return training(x, y, h, w, d);
     if (style === "masia") return masia(x, y, h);
@@ -754,6 +779,7 @@
 
   // A small protest outside any building with overdue work: more overdue items, bigger crowd.
   function protest(x, y, overdue, seed) {
+    if (!peopleOn()) return "";
     const r = rng(seed), n = Math.min(4 + overdue * 2, 9);
     const shirts = [GRANA, BLAU, GRANA, BLAU, GOLD, "#272B2A"];
     const skins = ["#8D5524", "#C68642", "#E0AC69"];
@@ -810,6 +836,7 @@
   // every other object. A single long block can't be sorted correctly against the buildings beside it.
   // A section holds all three tiers, back tier first, so the tiers always overlap the right way.
   function backStands(objects) {
+    if (soft()) { bowl(objects); return; }
     // Where each tier starts across the stand (its distance back from the pitch) and how tall its seat wall is.
     let off = STAND_GAP;
     const tiers = SEAT_TIERS.map((t, i) => { off += t.depth; return { ...t, i, back: off, face: t.h - (i ? SEAT_TIERS[i - 1].h : 0) }; }).reverse();
@@ -839,6 +866,68 @@
       `<g transform="${shearL(STANDS.x0, STANDS.y0 + 1.2, 62)}">${[0, 1, 2, 3].map(i => `<rect x="${6 + i * 10}" width="3" height="57" fill="${i % 2 ? GRANA : BLAU}"/>`).join("")}</g>` });
   }
 
+  // The soft look's stadium: one curved bowl, open to the sky. Tall raked tiers wrap the two far sides
+  // round a curved corner; the near sides are a low ring, so nothing hides the pitch. It's drawn in short
+  // sections, each sorted by where it stands, like everything else on the map.
+  const BOWL_TOP = 58;
+  function bowl(objects) {
+    const R = 1, lit = PHASES[phase].lit, r = rng(23);
+    const FANS = ["#F8E7D4", GOLD, "#FCFFFE", "#D29B70", "#BFD4F2"];
+    // A line round the pitch: points with the direction that leads away from it.
+    const run = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+    const curve = (cx, cy, sx, sy) => run(7, t => { const a = t * Math.PI / 2, n = [sx * Math.sin(a), sy * Math.cos(a)]; return { p: [cx + R * n[0], cy + R * n[1]], n }; });
+    const at = (s, out, h) => iso(s.p[0] + s.n[0] * out, s.p[1] + s.n[1] * out, h);
+    const strip = (a, b, o0, h0, o1, h1, fill) => poly([at(a, o0, h0), at(b, o0, h0), at(b, o1, h1), at(a, o1, h1)], fill, `stroke="${fill}" stroke-width=".4"`);
+    const along = (a, b, o, h, extra) => { const [p, q] = [at(a, o, h), at(b, o, h)]; return `<path d="M${p[0].toFixed(1)},${p[1].toFixed(1)}L${q[0].toFixed(1)},${q[1].toFixed(1)}" fill="none" ${extra}/>`; };
+    // Raked seats: alternating rows, with a dotted line of fans along each.
+    const seats = (a, b, o0, h0, o1, h1, rows) => {
+      let s = strip(a, b, o0, h0, o1, h1, BLAU);
+      for (let i = 0; i < rows; i++) {
+        const t = (i + .5) / rows, o = o0 + (o1 - o0) * t, h = h0 + (h1 - h0) * t;
+        if (i % 2) s += along(a, b, o, h, `stroke="${GRANA}" stroke-width="3.6"`);
+        s += along(a, b, o, h + 1.4, `stroke="${FANS[Math.floor(r() * FANS.length)]}" stroke-width="2.3" stroke-linecap="round" stroke-dasharray="0 ${(4.6 + r() * 3).toFixed(1)}" stroke-dashoffset="${(r() * 7).toFixed(1)}" opacity=".9"`);
+      }
+      return s;
+    };
+    const sections = (line, bias, draw) => line.slice(1).forEach((b, i) => {
+      const a = line[i], side = Math.abs(a.n[0] + b.n[0]) / 2;   // 0 on the sunlit side, 1 on the shaded side
+      objects.push({ z: (a.p[0] + b.p[0] + a.p[1] + b.p[1]) / 2 + bias, svg: draw(a, b, side, i, i === line.length - 2) });
+    });
+
+    // The two far sides, joined by the curved corner.
+    const xi = PITCH.x0 - STAND_GAP, yi = PITCH.y0 - STAND_GAP, xEnd = 13.9, yEnd = 11.3;
+    const far = [...run(8, t => ({ p: [xEnd + (xi + R - xEnd) * t, yi], n: [0, -1] })), ...curve(xi + R, yi + R, -1, -1).slice(1), ...run(6, t => ({ p: [xi, yi + R + (yEnd - yi - R) * t], n: [-1, 0] })).slice(1)];
+    const outline = [[0, 0], [0, 8], [.42, 20], [.46, 25], [.9, 38], [.94, 46], [1.38, BOWL_TOP], [1.52, BOWL_TOP], [1.52, 0]];
+    const end = (s, shade) => { const q = outline.map(([o, h]) => at(s, o, h)); return poly(q, "#E9EEF0") + poly(q, shade) + poly([at(s, 1.2, 0), at(s, 1.2, 52), at(s, 1.36, 56), at(s, 1.36, 0)], GRANA) + poly([at(s, 1, 0), at(s, 1, 46), at(s, 1.12, 49), at(s, 1.12, 0)], BLAU); };
+    sections(far, -1.4, (a, b, side, i, last) => {
+      let s = strip(a, b, 0, 0, 0, 8, "#EEF2F2") + seats(a, b, 0, 8, .42, 20, 5);
+      s += strip(a, b, .42, 20, .46, 25, "#0B1E33") + along(a, b, .45, 23.6, `stroke="${GOLD}" stroke-width="1.3"`);                      // light ribbon
+      s += seats(a, b, .46, 25, .9, 38, 5);
+      s += strip(a, b, .9, 38, .94, 46, "#13263A") + along(a, b, .92, 42, `stroke="${lit ? "#FFE08A" : "#8DB6D6"}" stroke-width="4.4" stroke-dasharray="6 1.6"`);   // glass boxes
+      s += seats(a, b, .94, 46, 1.38, BOWL_TOP, 5);
+      s += strip(a, b, 0, 0, 1.38, BOWL_TOP, `rgba(6,20,45,${(.02 + side * .26).toFixed(2)})`);                                          // the shaded side
+      if (i % 2 === 0) s += [[0, 8, .42, 20], [.46, 25, .9, 38], [.94, 46, 1.38, BOWL_TOP]].map(([o0, h0, o1, h1]) => { const [p, q] = [at(a, o0, h0), at(a, o1, h1)]; return `<path d="M${p}L${q}" stroke="rgba(240,244,246,.75)" stroke-width="1.8"/>`; }).join("");   // stairs
+      s += strip(a, b, 1.38, BOWL_TOP, 1.52, BOWL_TOP, "#FFFFFF") + along(a, b, 1.38, BOWL_TOP, 'stroke="#C9D3D8" stroke-width=".8"');
+      if (i === 0) s += end(a, "url(#sf-right)");
+      if (last) s += end(b, "url(#sf-left)");
+      return s;
+    });
+
+    // The low ring on the near sides: a few rows, and a striped Blaugrana outer wall.
+    const xf = PITCH.x1 + .7, yf = PITCH.y1 + .5;
+    const near = [...run(9, t => ({ p: [5.5 + (xf - R - 5.5) * t, yf], n: [0, 1] })), ...curve(xf - R, yf - R, 1, 1).slice(1), ...run(5, t => ({ p: [xf, yf - R + (5.7 - yf + R) * t], n: [1, 0] })).slice(1)];
+    sections(near, .9, (a, b, side) => {
+      let s = seats(a, b, 0, 8, .5, 12, 3) + strip(a, b, .5, 12, .6, 12, "#FFFFFF") + strip(a, b, .6, 12, .6, 0, BLAU) + strip(a, b, .6, 12, .6, 0, `rgba(11,30,51,${(.03 + side * .24).toFixed(2)})`);
+      const len = Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]) + (a.n[0] !== b.n[0] ? .13 : 0), fins = Math.max(1, Math.round(len / .26));
+      for (let f = 0; f < fins; f++) {
+        const t = (f + .5) / fins, m = { p: [a.p[0] + (b.p[0] - a.p[0]) * t, a.p[1] + (b.p[1] - a.p[1]) * t], n: [a.n[0] + (b.n[0] - a.n[0]) * t, a.n[1] + (b.n[1] - a.n[1]) * t] };
+        const [p, q] = [at(m, .6, 0), at(m, .6, 11)];
+        s += `<path d="M${p}L${q}" stroke="${GRANA}" stroke-width="3.4"/>`;
+      }
+      return s + along(a, b, .6, 11.4, `stroke="${GOLD}" stroke-width="1.4"`);
+    });
+  }
+
   // Advertising boards round the pitch, in alternating Blaugrana panels.
   function adBoards(objects) {
     const { x0, x1, y0, y1 } = PITCH;
@@ -856,6 +945,7 @@
   // The front two stands are half-built: a low finished section, then bare frames,
   // so you can see into the stadium as if it were a colosseum.
   function frontStands(objects) {
+    if (soft()) return;   // the bowl goes all the way round
     const y = PITCH.y1 + .3, x = PITCH.x1 + .7;
     // Front-left: finished seats from the corner flag to halfway, then scaffolding.
     objects.push({ z: 6 + y + 1, svg: box(6, y, 3.6, .6, 12, CONCRETE) + `<g transform="${shearTop(6, y, 12)}"><rect width="${3.6 * 36}" height="${.6 * 36}" fill="url(#pt-seats)"/></g>` +
@@ -918,7 +1008,7 @@
   const SCREEN_X = 8;
   function bigScreen() {
     // It stands on posts above the top tier of the back stand.
-    const top = SEAT_TIERS[SEAT_TIERS.length - 1].h, x = SCREEN_X, y = STANDS.y0, w = 3.4 * W / 2, z = top + 52;
+    const top = soft() ? BOWL_TOP : SEAT_TIERS[SEAT_TIERS.length - 1].h, x = SCREEN_X, y = STANDS.y0, w = 3.4 * W / 2, z = top + 52;
     const score = SCORE ? `${SCORE.clients} PAYING · ${SCORE.mrr || "—"} MRR${SCORE.mrrUnconfirmed ? " (CHECK)" : ""}` : "SCOREBOARD NOT CONNECTED";
     const [a, b] = [iso(x + .4, y + .1, top), iso(x + 3, y + .1, top)];
     const posts = `<line x1="${a[0]}" y1="${a[1]}" x2="${a[0]}" y2="${a[1] - 10}" stroke="#494D4C" stroke-width="3"/><line x1="${b[0]}" y1="${b[1]}" x2="${b[0]}" y2="${b[1] - 10}" stroke="#494D4C" stroke-width="3"/>`;
@@ -1164,13 +1254,14 @@
       const h = 26 + Math.min(openCount, 8) * 10;
       const isSel = selected && selected.kind === "group" && selected.key === g.key;
       const b = building(x, y, h, g.color, STYLES[n], w, d);
+      if (soft()) b.svg += banner(g.label, STYLES[n], x, y, h, w, d);
       objects.push({ z: x + y + 4, svg: `<g class="clickable ${isSel ? "sel" : ""}" data-kind="group" data-key="${g.key}">${b.svg}</g>` });
       const overdue = g.items.filter(i => i.due === "overdue" && !i.done).length;
       if (overdue) objects.push({ z: x + y + d + 2.5, svg: `<g class="clickable ${selected && selected.kind === "protest" && selected.key === g.key ? "sel" : ""}" data-kind="protest" data-key="${g.key}">${protest(x + w / 2 - 1, y + d, overdue, n + 1)}</g>` });
       const [lx, ly] = iso(x + w / 2, y + d / 2, b.peak + 10);
       // In the Area view: the work area big, the club landmark small underneath.
       const name = mode === "area" ? `${g.label}<span class="sub">${LANDMARKS[STYLES[n]]}</span>` : g.label;
-      labels += `<div class="label" data-for="${g.key}" style="left:${lx}px;top:${ly}px"><span class="nm">${name}</span><span class="n" style="background:${openCount ? g.color : "#A6ABAA"}">${openCount}</span></div>`;
+      labels += `<div class="label ${soft() ? "signed" : ""}" data-for="${g.key}" style="left:${lx}px;top:${ly}px"><span class="nm">${name}</span><span class="n" style="background:${openCount ? g.color : "#A6ABAA"}">${openCount}</span></div>`;
     });
 
     // Notice board (my list) and watchtower (last night's runs).
@@ -1179,7 +1270,7 @@
     {
       const [x, y, w, d] = LOCKER_ROOM, [lx, ly] = iso(x + w / 2, y + d / 2, 50);
       objects.push({ z: x + y + 2, svg: `<g class="clickable ${selected && selected.kind === "locker" ? "sel" : ""}" data-kind="locker">${lockerRoom()}</g>` });
-      labels += `<div class="label small nonum" data-for="locker" style="left:${lx}px;top:${ly}px"><span class="nm">Locker room</span></div>`;
+      if (!soft()) labels += `<div class="label small nonum" data-for="locker" style="left:${lx}px;top:${ly}px"><span class="nm">Locker room</span></div>`;
     }
     const failed = RUNS.filter(r => !r.ok).length;
     if (PHASES[phase].lit) { const [bx, by] = iso(wt[0] + .5, wt[1] + .5, 74); lights.push(`<circle cx="${bx}" cy="${by}" r="18" fill="url(#bulb)"/>`); }
@@ -1188,7 +1279,7 @@
       ${box(wt[0] + .05, wt[1] + .05, .9, .9, 8, "#494D4C", 70)}${pyramid(wt[0] + .05, wt[1] + .05, .9, .9, 78, failed ? "#B42318" : "#006E4A", 22)}</g>` });
     const [nx, ny] = iso(nb[0], nb[1] + 1.1, 84);
     const [wx, wy] = iso(wt[0] + .5, wt[1] + .5, 114);
-    labels += `<div class="label small" data-for="list" style="left:${nx}px;top:${ny}px"><span class="nm">My list</span><span class="n" style="background:#B45309">${MY_LIST.filter(t => !t.done).length}</span></div>`;
+    labels += `<div class="label small ${soft() ? "signed" : ""}" data-for="list" style="left:${nx}px;top:${ny}px"><span class="nm">My list</span><span class="n" style="background:#B45309">${MY_LIST.filter(t => !t.done).length}</span></div>`;
     labels += `<div class="label small ${failed ? "" : "nonum"}" data-for="runs" style="left:${wx}px;top:${wy}px"><span class="nm">Night watch</span>${failed ? `<span class="n" style="background:#B42318">${failed} !</span>` : ""}</div>`;
 
     TREES.forEach(([x, y], i) => objects.push({ z: x + y + 1, svg: tree(x, y, i % 3 === 0) }));

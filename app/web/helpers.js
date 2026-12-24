@@ -123,7 +123,7 @@ function onFont(fn) {
   window.addEventListener("storage", e => { if (e.key === "cc-font") { applyFont(); fn(); } });
 }
 
-// Whether people stroll around the map (the person button). Crowds outside buildings always show: they mean overdue work.
+// Whether people show on the map: the strollers and the crowds outside buildings with overdue work (the person button).
 function peopleOn() {
   try { return localStorage.getItem("cc-people") !== "off"; } catch (e) { return true; }
 }

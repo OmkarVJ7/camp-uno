@@ -551,6 +551,7 @@
 
   // A small protest outside any building with overdue work: more overdue items, bigger crowd.
   function protest(x, y, overdue, seed) {
+    if (!peopleOn()) return "";
     const r = rng(seed), n = Math.min(4 + overdue * 2, 9);
     const shirts = ["#B42318", "#2E6FD8", "#B45309", "#494D4C", "#006E4A", "#686D6C"];
     const skins = ["#8D5524", "#C68642", "#E0AC69"];
