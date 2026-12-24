@@ -75,6 +75,22 @@ def log(text):
         f.write(f"- **{datetime.now():%a %d %b %Y, %H:%M}** · {text}\n")
 
 
+def worked_days(leaves):
+    """{request: {day: status}} for leave days already marked as worked. Frappe won't approve leave over those."""
+    if not leaves:
+        return {}
+    rows = collectors.frappe_get("/api/resource/Attendance", {
+        "fields": json.dumps(["employee", "attendance_date", "status"]),
+        "filters": json.dumps([["employee", "in", sorted({r["employee"] for r in leaves})], ["docstatus", "=", 1],
+                               ["status", "in", list(STATUSES)],
+                               ["attendance_date", ">=", min(r["from_date"] for r in leaves)],
+                               ["attendance_date", "<=", max(r["to_date"] for r in leaves)]]),
+        "order_by": "attendance_date asc", "limit_page_length": 0}, timeout=15)
+    return {r["name"]: {a["attendance_date"]: a["status"] for a in rows
+                        if a["employee"] == r["employee"] and r["from_date"] <= a["attendance_date"] <= r["to_date"]}
+            for r in leaves}
+
+
 def desk():
     """What the HR office shows: the days still to mark, and the leave requests waiting on Omkar."""
     today, leaves, approver = date.today(), collectors.open_leaves(), collectors.hr_settings().get("approver")
@@ -85,11 +101,16 @@ def desk():
     except Exception:   # offline or refused: the page says it couldn't be read
         pass
     if leaves is not None and approver:
+        mine = [r for r in leaves if r["leave_approver"] == approver]
+        try:
+            worked = worked_days(mine)
+        except Exception:   # only a warning is lost; Frappe still checks for itself
+            worked = {}
         out["leaves"] = [{"name": r["name"], "who": r["employee_name"], "type": r["leave_type"], "from": r["from_date"],
                           "to": r["to_date"], "days": r["total_leave_days"], "balance": r["leave_balance"],
-                          "reason": r["description"] or "", "modified": r["modified"],
+                          "reason": r["description"] or "", "modified": r["modified"], "worked": worked.get(r["name"], {}),
                           "url": f"{collectors.FRAPPE}/app/leave-application/{urllib.parse.quote(r['name'])}"}
-                         for r in leaves if r["leave_approver"] == approver]
+                         for r in mine]
     return out
 
 
@@ -163,6 +184,11 @@ def decide_leave(name, action, modified):
             raise Refused(f"That request is already {doc.get('workflow_state') or doc.get('status')}")
         if doc.get("modified") != modified:
             raise Refused("That request was changed in Frappe since you opened this. Check it again.")
+        if action == "Approve":
+            worked = worked_days([doc])[doc["name"]]
+            if worked:
+                raise Refused(f"{doc['employee_name']} is already marked as working on {', '.join(worked)}, so Frappe can't approve this leave. "
+                              "Cancel that attendance in Frappe first, if they really were on leave.")
         problem, at = "Frappe didn't save it", ""
         try:
             frappe_post("/api/method/frappe.model.workflow.apply_workflow",

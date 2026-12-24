@@ -106,14 +106,12 @@ function onDaySize(fn) {
 }
 
 // Text size, set with A− and A+ on the map and shared by the menu and both themes.
-const FONT_SIZES = [.85, 1, 1.15, 1.3, 1.5];
+// Omkar prefers small text, so the middle size (and the default) is .85.
+const FONT_SIZES = [.6, .72, .85, 1, 1.15], FONT_DEFAULT = .85;
 function getFont() {
-  try { const f = +localStorage.getItem("cc-font"); return FONT_SIZES.includes(f) ? f : 1; } catch (e) { return 1; }
+  try { const f = +localStorage.getItem("cc-font"); return FONT_SIZES.includes(f) ? f : FONT_DEFAULT; } catch (e) { return FONT_DEFAULT; }
 }
-const applyFont = () => {
-  document.documentElement.style.setProperty("--fs", getFont());
-  document.documentElement.classList.toggle("big-text", getFont() >= 1.3);
-};
+const applyFont = () => document.documentElement.style.setProperty("--fs", getFont());
 applyFont();
 function stepFont(by) {
   const at = Math.max(0, Math.min(FONT_SIZES.length - 1, FONT_SIZES.indexOf(getFont()) + by));

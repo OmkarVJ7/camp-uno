@@ -12,6 +12,11 @@ const HrDesk = (() => {
   const day = d => new Date(d + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
   const span = l => l.from === l.to ? day(l.from) : `${day(l.from)} to ${day(l.to)}`;
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  // "Already marked Work from home on Fri, 3 Jul." when a leave day was marked as worked.
+  const worked = l => {
+    const days = Object.entries(l.worked || {});
+    return days.length ? `Already marked ${[...new Set(days.map(d => label(d[1])))].map(esc).join(" / ")} on ${days.map(d => day(d[0])).join(", ")}.` : "";
+  };
   const picked = () => desk.days.filter(d => d !== desk.today && !unticked.has(d));
 
   function load() {
@@ -90,7 +95,8 @@ const HrDesk = (() => {
     else if (!desk.leaves.length) s += '<div class="muted">None. All clear.</div>';
     else s += desk.leaves.map(l => `<div class="hr-leave"><div><b>${esc(l.who)}</b> · ${span(l)}${l.from < desk.today ? ' <span class="late">past</span>' : ""}</div>
       <div class="muted">${esc(l.type)} · ${count(l.days, "day")} · balance ${esc(l.balance)}</div>${l.reason ? `<div class="hr-why">${esc(l.reason)}</div>` : ""}
-      <div class="actions"><button class="btn2" data-hr="leave" data-v="Approve" data-id="${esc(l.name)}" ${off}>Approve</button><button class="btn2" data-hr="leave" data-v="Reject" data-id="${esc(l.name)}" ${off}>Reject</button><a class="muted" href="${safeUrl(l.url)}" target="_blank">Frappe →</a></div></div>`).join("");
+      ${worked(l) ? `<div class="hr-clash">${worked(l)} Frappe won't approve the leave until that attendance is cancelled.</div>` : ""}
+      <div class="actions"><button class="btn2" data-hr="leave" data-v="Approve" data-id="${esc(l.name)}" ${worked(l) ? "disabled" : off}>Approve</button><button class="btn2" data-hr="leave" data-v="Reject" data-id="${esc(l.name)}" ${off}>Reject</button><a class="muted" href="${safeUrl(l.url)}" target="_blank">Frappe →</a></div></div>`).join("");
     return s + '<div class="note">Saves to Frappe HR as your work login. A record of every change is kept in data\\hr-log.md.</div>';
   }
 
