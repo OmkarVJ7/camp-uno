@@ -157,24 +157,73 @@ def frappe_items(today):
     return items, backlog, result
 
 
-# ---------- HR reminders (Frappe HR, on the same site) ----------
-# Two standing reminders for the HR office: mark attendance every working day, and check leave
-# applications once a week (from Monday until done). Marking one done lasts for that day or week.
+# ---------- HR office (Frappe HR, on the same site; read-only) ----------
+# Attendance is read from Frappe: it ticks itself once every working day up to today is marked.
+# Leave requests are read too if Frappe lets the app's account see them; until then it's a plain
+# weekly reminder (from Monday until marked done that week).
+
+EMPLOYEE = "HR-EMP-00002"        # Omkar's record in Frappe HR
+ATTENDANCE_LOOKBACK_DAYS = 120
+
+
+def hr_item(id, **fields):
+    return {"id": id, "area": "hr", "src": "hrms", "due": "today", "when": "Today", "late": 0, "done": False, **fields}
+
+
+def attendance_item(today):
+    item = hr_item("hr-attendance", stamp=today.isoformat(), stage="Attendance", priority=2,
+                   title="Mark today's attendance", sub="Once a day · Frappe HR",
+                   url=f"{FRAPPE}/app/attendance?employee={EMPLOYEE}")
+    try:
+        rows = frappe_get("/api/resource/Attendance", {
+            "fields": json.dumps(["attendance_date"]),
+            "filters": json.dumps([["employee", "=", EMPLOYEE], ["docstatus", "=", 1], ["attendance_date", "<=", today.isoformat()],
+                                   ["attendance_date", ">=", (today - timedelta(days=ATTENDANCE_LOOKBACK_DAYS)).isoformat()]]),
+            "order_by": "attendance_date desc", "limit_page_length": 1})
+        last = date.fromisoformat(rows[0]["attendance_date"]) if rows else None
+    except Exception:  # offline or refused: still remind, but say it wasn't checked
+        return {**item, "sub": "Couldn't check Frappe HR just now"}
+    if last is None:
+        return {**item, "title": "Mark your attendance", "sub": f"Nothing marked in the last {ATTENDANCE_LOOKBACK_DAYS} days"}
+    # Working days are Monday to Saturday. The app can't see the holiday list, so holidays are counted too.
+    unmarked = [d for d in (last + timedelta(days=n) for n in range(1, (today - last).days + 1)) if d.weekday() < 6]
+    marked_to = f"{last:%a} {last.day} {last:%b}"
+    if not unmarked:
+        return {**item, "title": "Attendance marked", "sub": f"Marked up to {marked_to} in Frappe HR", "done": True}
+    before = [d for d in unmarked if d < today]
+    if not before:
+        return {**item, "sub": f"Last marked {marked_to}"}
+    return {**item, "title": "Mark attendance",
+            "sub": f"{plural(len(unmarked), 'working day')} to mark · last marked {marked_to} · may include holidays",
+            "when": f"{plural(len(before), 'day')} behind", "due": "overdue", "late": len(before)}
+
+
+def leave_item(today):
+    """The open leave requests, or the weekly reminder when Frappe won't show them. None if nothing waits."""
+    item = hr_item("hr-leave", stage="Leave", priority=3, url=f"{FRAPPE}/app/leave-application?status=Open")
+    try:
+        rows = frappe_get("/api/resource/Leave%20Application", {
+            "fields": json.dumps(["name", "employee_name", "from_date"]),
+            "filters": json.dumps([["status", "=", "Open"], ["docstatus", "=", 0]]),
+            "order_by": "from_date asc", "limit_page_length": 50})
+    except Exception:
+        monday = today - timedelta(days=today.weekday())
+        late = (today - monday).days
+        return {**item, "stamp": monday.isoformat(), "title": "Check leaves",
+                "sub": "Once a week · approve or reject open requests in Frappe HR", "late": late,
+                "when": f"Since Monday · {plural(late, 'day')} late" if late else "Today", "due": "overdue" if late else "today"}
+    if not rows:
+        return None
+    names = list(dict.fromkeys(r["employee_name"] for r in rows))
+    # A new request changes the stamp, so an earlier "done" mark doesn't hide it.
+    return {**item, "stamp": ",".join(sorted(r["name"] for r in rows)), "title": f"{plural(len(rows), 'leave request')} waiting",
+            "sub": ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")}
+
 
 def hr_items(today):
-    if today.weekday() >= 5:
+    if today.weekday() == 6:   # Sunday
         return []
-    monday = today - timedelta(days=today.weekday())
-    late = (today - monday).days
-    return [
-        {"id": "hr-attendance", "stamp": today.isoformat(), "area": "hr", "stage": "Attendance", "src": "hrms",
-         "title": "Mark today's attendance", "sub": "Once a day · Frappe HR", "when": "Today", "due": "today",
-         "late": 0, "priority": 2, "done": False, "url": f"{FRAPPE}/app/attendance"},
-        {"id": "hr-leave", "stamp": monday.isoformat(), "area": "hr", "stage": "Leave", "src": "hrms",
-         "title": "Check leave applications", "sub": "Once a week · approve or reject open requests in Frappe HR",
-         "when": "Today" if not late else f"Since Monday · {plural(late, 'day')} late", "due": "overdue" if late else "today",
-         "late": late, "priority": 3, "done": False, "url": f"{FRAPPE}/app/leave-application?status=Open"},
-    ]
+    return [i for i in (attendance_item(today), leave_item(today)) if i]
 
 
 # ---------- Feeds written by scheduled Claude tasks (Slack first) ----------
@@ -488,8 +537,8 @@ def frappe_rules():
             "Later posts, and invites more than a day away, wait after the Frappe follow-ups.",
             "Meetings you've accepted and things only worth a look (Drive files, FYI messages) go last.",
             "Each item sits in the building for its work area; Claude picks the area when it reads the source.",
-            "The HR office adds two reminders on working days: mark attendance (daily) and check leave "
-            "applications (from Monday until you mark it done that week).",
+            "HR office, Monday to Saturday: attendance is read from Frappe and ticks itself once you're marked up to "
+            "today. Leave requests show when Frappe lets the app see them; until then, a weekly reminder.",
         ],
     }
 
@@ -562,6 +611,7 @@ def refresh_source(data, key):
     new = None
     if key == "frappe":
         new, backlog, status = frappe_items(today)
+        new += hr_items(today)   # the HR office reads the same Frappe site
         data["BACKLOG"]["counts"] = backlog
     elif key in FEEDS_FROM_CLAUDE:
         new, runs, status = read_feed(key, now)
@@ -572,7 +622,8 @@ def refresh_source(data, key):
     else:
         raise ValueError("unknown connection")
     if new is not None:
-        data["ITEMS"] = sorted([i for i in data["ITEMS"] if i.get("src") != key] + new,
+        gone = ("frappe", "hrms") if key == "frappe" else (key,)
+        data["ITEMS"] = sorted([i for i in data["ITEMS"] if i.get("src") not in gone] + new,
                                key=lambda i: (i["priority"], -i["late"]))
     for s in data["META"]["sources"]:
         if s["key"] == key:
