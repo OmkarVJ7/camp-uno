@@ -20,6 +20,8 @@ import webview
 import clientdesk
 import collectors
 import hr
+import leads
+import promises
 import updater
 
 ROOT = Path(__file__).resolve().parent
@@ -123,13 +125,18 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/hr":
             self.send_body(200, json.dumps(hr.desk(), ensure_ascii=False), "application/json")
             return
-        if path in ("/api/desk", "/api/desk/ticket"):
-            # The Client Desk: open Helpdesk tickets, or one in full. Reading only.
+        if path in ("/api/desk", "/api/desk/ticket", "/api/leads", "/api/leads/one", "/api/promises"):
+            # The agents' desks: open tickets, due leads (or one in full), and the promise list. Reading only.
             try:
+                one = urllib.parse.parse_qs(self.path.partition("?")[2]).get("id", [""])[0]
                 if path == "/api/desk":
                     result = {"tickets": clientdesk.tickets()}
+                elif path == "/api/promises":
+                    result = promises.for_page()
+                elif path == "/api/leads":
+                    result = {"leads": leads.due_leads()}
                 else:
-                    result = clientdesk.ticket(urllib.parse.parse_qs(self.path.partition("?")[2]).get("id", [""])[0])
+                    result = clientdesk.ticket(one) if path == "/api/desk/ticket" else leads.lead(one)
                 self.send_body(200, json.dumps(result, ensure_ascii=False), "application/json")
             except ValueError:
                 self.send_body(400, "{}", "application/json")
@@ -181,6 +188,18 @@ class Handler(SimpleHTTPRequestHandler):
             except (ValueError, TypeError, KeyError, AttributeError, IndexError, OSError):
                 self.send_response(400)
                 self.end_headers()
+            return
+        if self.path == "/api/promises/decide":
+            # Omkar's choice on one promise; it changes only data\promises.json.
+            if self.headers.get("Sec-Fetch-Site") != "same-origin":
+                self.send_error(403)
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                promises.decide(body["id"], body["action"], body.get("due"))
+                self.send_body(200, "{}", "application/json")
+            except (ValueError, TypeError, KeyError, AttributeError, OSError):
+                self.send_body(400, "{}", "application/json")
             return
         if self.path == "/api/agent/open":
             # Brings up an agent's chat in the Claude app; only the app's own page may ask.

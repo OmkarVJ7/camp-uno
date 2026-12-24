@@ -262,12 +262,16 @@ def leave_item(today, leaves):
 
 
 def client_items():
-    """The Client Desk's one line for the track (see clientdesk.py). Left out if Helpdesk can't be read."""
+    """One line each for the Client Desk and the promise list. Either is left out if it can't be read."""
     import clientdesk
-    try:
-        return clientdesk.summary_item(clientdesk.tickets())
-    except Exception:
-        return []
+    import promises
+    items = []
+    for lines in (lambda: clientdesk.summary_item(clientdesk.tickets()), promises.summary_item):
+        try:
+            items += lines()
+        except Exception:
+            pass
+    return items
 
 
 def hr_items(today):
@@ -673,7 +677,7 @@ def refresh_source(data, key):
     else:
         raise ValueError("unknown connection")
     if new is not None:
-        gone = ("frappe", "hrms", "helpdesk") if key == "frappe" else (key,)
+        gone = ("frappe", "hrms", "helpdesk", "promises") if key == "frappe" else (key,)
         data["ITEMS"] = sorted([i for i in data["ITEMS"] if i.get("src") not in gone] + new,
                                key=lambda i: (i["priority"], -i["late"]))
     for s in data["META"]["sources"]:
